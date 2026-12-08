@@ -1,0 +1,74 @@
+package cronkit
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/alandtsang/cronkit/locker"
+)
+
+// LockConfig enables lease-based mutual exclusion. Namespace and Owner must
+// identify the application and manager instance respectively.
+type LockConfig struct {
+	Locker locker.Locker
+	Namespace string
+	Owner string
+	TTL time.Duration
+}
+
+// NewWithLocking configures locking before the manager starts.
+func NewWithLocking(store ExecutionStore, config LockConfig) (*Manager,error) {
+	if config.Locker == nil || config.Namespace == "" || config.Owner == "" || config.TTL < 3*time.Millisecond {
+		return nil, errors.New("cronkit: invalid lock configuration")
+	}
+	m := NewWithStore(store)
+	m.locking = &config
+	return m,nil
+}
+
+func (m *Manager) acquireLease(ctx context.Context,name string)(locker.Lease,error){
+	c:=m.locking
+	opctx,cancel:=context.WithTimeout(ctx,c.TTL/3)
+	defer cancel()
+	return c.Locker.Acquire(opctx,c.Namespace+":"+name,locker.AcquireOptions{Owner:c.Owner,TTL:c.TTL})
+}
+
+// Renewal deliberately outlives handler cancellation until the handler returns.
+func maintainLease(lease locker.Lease,ttl time.Duration,cancelHandler context.CancelFunc)(func(),<-chan error){
+	ctx,stop:=context.WithCancel(context.Background())
+	result:=make(chan error,1)
+	done:=make(chan struct{})
+	go func(){
+		defer close(done)
+		ticker:=time.NewTicker(ttl/3)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				result<-nil
+				return
+			case <-ticker.C:
+				opctx,finish:=context.WithTimeout(context.Background(),ttl/3)
+				err:=lease.Renew(opctx,ttl)
+				finish()
+				if err!=nil {
+					cancelHandler()
+					result<-err
+					return
+				}
+			}
+		}
+	}()
+	return func(){stop();<-done},result
+}
+
+// CancelExecution requests cooperative cancellation of an active execution.
+func (m *Manager) CancelExecution(id uint64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	cancel,ok:=m.cancels[id]
+	if !ok {return ErrNotFound}
+	cancel()
+	return nil
+}

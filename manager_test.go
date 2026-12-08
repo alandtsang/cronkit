@@ -73,3 +73,26 @@ func TestPanicHistory(t *testing.T) {
 		t.Fatalf("history: %+v", h)
 	}
 }
+
+func TestNilPanicHistory(t *testing.T) {
+	m := New()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	defer m.Shutdown(ctx)
+	if err := m.Register(JobDefinition{Name: "nil-panic", Schedule: "0 0 1 1 *", Enabled: true, Handler: func(context.Context) error { panic(nil) }}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Trigger("nil-panic"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Shutdown(ctx); err != nil {
+		t.Fatal(err)
+	}
+	h := m.ListExecutions()
+	if len(h) != 1 || h[0].Status != "failed" || h[0].Error == "" {
+		t.Fatalf("history: %+v", h)
+	}
+}

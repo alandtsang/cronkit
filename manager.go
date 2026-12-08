@@ -21,6 +21,8 @@ type Manager struct {
 	jobs    map[string]*job
 	store   ExecutionStore
 	active  map[uint64]Execution
+	cancels map[uint64]context.CancelFunc
+	locking *LockConfig
 	nextID  uint64
 	started bool
 	closed  bool
@@ -42,6 +44,7 @@ func NewWithStore(store ExecutionStore) *Manager {
 		jobs:   make(map[string]*job),
 		store: store,
 		active: make(map[uint64]Execution),
+		cancels: make(map[uint64]context.CancelFunc),
 		ctx:    ctx, cancel: cancel, done: make(chan struct{}), limit: 32,
 	}
 }
