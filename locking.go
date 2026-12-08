@@ -68,7 +68,16 @@ func (m *Manager) CancelExecution(id uint64) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	cancel,ok:=m.cancels[id]
-	if !ok {return ErrNotFound}
+	if !ok {
+		for i,p := range m.queue {
+			if p.execution.ID == id {
+				m.removePendingLocked(i)
+				m.finishPendingLocked(p,"cancelled","cancelled before execution")
+				return nil
+			}
+		}
+		return ErrNotFound
+	}
 	cancel()
 	return nil
 }

@@ -12,7 +12,7 @@ type job struct {
 	def     JobDefinition
 	version uint64
 	entry   cron.EntryID
-	running bool
+	running int
 }
 
 type Manager struct {
@@ -31,6 +31,8 @@ type Manager struct {
 	wg      sync.WaitGroup
 	done    chan struct{}
 	limit   int
+	queueLimit int
+	queue []pendingExecution
 }
 
 func New() *Manager { return NewWithStore(NewMemoryStore(1000)) }
@@ -45,7 +47,7 @@ func NewWithStore(store ExecutionStore) *Manager {
 		store: store,
 		active: make(map[uint64]Execution),
 		cancels: make(map[uint64]context.CancelFunc),
-		ctx:    ctx, cancel: cancel, done: make(chan struct{}), limit: 32,
+		ctx:    ctx, cancel: cancel, done: make(chan struct{}), limit: 32, queueLimit: 1000,
 	}
 }
 
@@ -88,7 +90,7 @@ func (m *Manager) Start(ctx context.Context) error {
 }
 
 func (m *Manager) info(j *job) JobInfo {
-	i := JobInfo{Name: j.def.Name, Schedule: j.def.Schedule, Timezone: j.def.Timezone, Enabled: j.def.Enabled, Version: j.version}
+	i := JobInfo{Name: j.def.Name, Schedule: j.def.Schedule, Timezone: j.def.Timezone, Enabled: j.def.Enabled, Version: j.version, Concurrency: j.def.Concurrency}
 	if j.def.Enabled {
 		i.Next = m.cron.Entry(j.entry).Next
 	}
@@ -139,6 +141,7 @@ func (m *Manager) setEnabled(name string, enabled bool) error {
 	}
 	j.def.Enabled = enabled
 	j.version++
+	m.discardStaleLocked(j)
 	if enabled {
 		m.schedule(j, s)
 	}
@@ -170,6 +173,7 @@ func (m *Manager) UpdateSchedule(name, spec, timezone string, expectedVersion ui
 	}
 	j.def = d
 	j.version++
+	m.discardStaleLocked(j)
 	if d.Enabled {
 		m.schedule(j, s)
 	}
@@ -191,6 +195,9 @@ func (m *Manager) ListExecutions() []Execution {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := m.store.List()
+	for _, p := range m.queue {
+		out = append(out, p.execution)
+	}
 	for _, e := range m.active {
 		out = append(out, e)
 	}
@@ -204,6 +211,8 @@ func (m *Manager) Shutdown(ctx context.Context) error {
 	if !m.closed {
 		m.closed = true
 		m.started = false
+		for _, p := range m.queue { m.finishPendingLocked(p, "cancelled", "manager shutdown") }
+		m.queue = nil
 		stopped := m.cron.Stop()
 		go func() { <-stopped.Done(); m.wg.Wait(); m.cancel(); close(m.done) }()
 	}
