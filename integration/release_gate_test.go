@@ -50,6 +50,8 @@ func TestRealCompletionDeadlockRetry(t *testing.T) {
 	for i:=0;i<64;i++ {
 		if _,err:=tx.ExecContext(ctx,"INSERT INTO cron_instances (namespace,id,hostname,state,jobs,heartbeat_at) VALUES (?,?,'','online','[]',UTC_TIMESTAMP(6))",ns,fmt.Sprintf("weight-%d",i));err!=nil {t.Fatal(err)}
 	}
+	var blockerID uint64
+	if err:=tx.QueryRowContext(ctx,"SELECT CONNECTION_ID()").Scan(&blockerID);err!=nil {t.Fatal(err)}
 	var version uint64
 	if err:=tx.QueryRowContext(ctx,"SELECT version FROM cron_jobs WHERE namespace=? AND job_name=? FOR UPDATE",ns,"job").Scan(&version);err!=nil {t.Fatal(err)}
 	result:=make(chan error,1)
@@ -61,10 +63,11 @@ func TestRealCompletionDeadlockRetry(t *testing.T) {
 		var n int
 		err:=db.QueryRowContext(ctx,`SELECT COUNT(*) FROM performance_schema.data_lock_waits w
 JOIN performance_schema.data_locks l ON l.ENGINE=w.ENGINE AND l.ENGINE_LOCK_ID=w.BLOCKING_ENGINE_LOCK_ID
-WHERE l.OBJECT_SCHEMA=DATABASE() AND l.OBJECT_NAME='cron_jobs' AND l.LOCK_DATA LIKE ?`,"%"+ns+"%").Scan(&n)
+JOIN performance_schema.threads th ON th.THREAD_ID=w.BLOCKING_THREAD_ID
+WHERE l.OBJECT_SCHEMA=DATABASE() AND l.OBJECT_NAME='cron_jobs' AND th.PROCESSLIST_ID=?`,blockerID).Scan(&n)
 		if err!=nil {t.Fatal(err)}
 		if n>0 {break}
-		select{case e:=<-result:t.Fatalf("completion returned before deadlock: %v",e);case <-ctx.Done():t.Fatal(ctx.Err());case <-time.After(20*time.Millisecond):}
+		select{case e:=<-result:t.Fatalf("completion returned before deadlock: %v",e);case <-ctx.Done():t.Fatalf("waiting for completion job lock: %v",ctx.Err());case <-time.After(20*time.Millisecond):}
 	}
 	var locked string
 	if err:=tx.QueryRowContext(ctx,"SELECT id FROM cron_triggers WHERE id=? FOR UPDATE",tr.ID).Scan(&locked);err!=nil {t.Fatal(err)}
