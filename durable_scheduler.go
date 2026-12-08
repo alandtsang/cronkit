@@ -102,7 +102,12 @@ func (m *DurableManager) scheduleLoop(ctx context.Context, schedules []durableSc
 	for ctx.Err() == nil {
 		if !time.Now().Before(nextSync) {
 			op, cancel := context.WithTimeout(ctx, m.opts.LeaseTTL/3)
-			fresh, err := m.loadSchedules(op, names, time.Now())
+			var fresh []durableSchedule
+			err := safeDurableCall(func() error {
+				var loadErr error
+				fresh, loadErr = m.loadSchedules(op, names, time.Now())
+				return loadErr
+			})
 			cancel()
 			if err == nil {
 				schedules = reconcileSchedules(schedules, fresh)
@@ -121,7 +126,10 @@ func (m *DurableManager) scheduleLoop(ctx context.Context, schedules []durableSc
 				continue
 			}
 			op, cancel := context.WithTimeout(ctx, m.opts.LeaseTTL/3)
-			_, err := m.enqueueScheduled(op, s.job, at)
+			err := safeDurableCall(func() error {
+				_, err := m.enqueueScheduled(op, s.job, at)
+				return err
+			})
 			cancel()
 			if err != nil && !errors.Is(err, store.ErrJobDisabled) && !errors.Is(err, store.ErrStaleConfig) && ctx.Err() == nil {
 				m.report(err)

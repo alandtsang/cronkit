@@ -236,11 +236,15 @@ func (m *DurableManager) worker(ctx context.Context, names []string) {
 		start := time.Now()
 		if m.heartbeatFresh(start) {
 			op, cancel := context.WithTimeout(ctx, m.opts.LeaseTTL/3)
-			c, err = m.opts.Store.Claim(op, store.ClaimRequest{Namespace: m.opts.Namespace, InstanceID: m.opts.InstanceID, Jobs: names, TTL: m.opts.LeaseTTL})
+			err = safeDurableCall(func() error {
+				var claimErr error
+				c, claimErr = m.opts.Store.Claim(op, store.ClaimRequest{Namespace: m.opts.Namespace, InstanceID: m.opts.InstanceID, Jobs: names, TTL: m.opts.LeaseTTL})
+				return claimErr
+			})
 			cancel()
 		}
 		if err == nil {
-			if time.Since(start) >= m.opts.LeaseTTL/3 || !m.heartbeatFresh(time.Now()) {
+			if ctx.Err() != nil || time.Since(start) >= m.opts.LeaseTTL/3 || !m.heartbeatFresh(time.Now()) {
 				m.report(store.ErrClaimLost)
 			} else {
 				m.executeClaim(ctx, c)
