@@ -27,23 +27,23 @@ type DurableOptions struct {
 	ReconcileInterval time.Duration
 	HeartbeatInterval time.Duration
 	OfflineAfter      time.Duration
-	RecoveryInterval time.Duration
-	RecoveryBatch int
+	RecoveryInterval  time.Duration
+	RecoveryBatch     int
 }
 
 type DurableManager struct {
-	mu        sync.Mutex
-	opts      DurableOptions
-	handlers  map[string]JobHandler
-	started   bool
-	closed    bool
-	cancel    context.CancelFunc
-	done      chan struct{}
-	wg        sync.WaitGroup
-	instance  store.Instance
-	drainDone chan struct{}
-	drainErr  error
-	heartbeatMu sync.Mutex
+	mu            sync.Mutex
+	opts          DurableOptions
+	handlers      map[string]JobHandler
+	started       bool
+	closed        bool
+	cancel        context.CancelFunc
+	done          chan struct{}
+	wg            sync.WaitGroup
+	instance      store.Instance
+	drainDone     chan struct{}
+	drainErr      error
+	heartbeatMu   sync.Mutex
 	lastHeartbeat time.Time
 }
 

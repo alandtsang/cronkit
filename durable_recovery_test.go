@@ -14,7 +14,7 @@ import (
 type recoveryFake struct {
 	store.Store
 	namespace string
-	limit int
+	limit     int
 }
 
 func (f *recoveryFake) RecoverExpired(_ context.Context, ns string, limit int) (int, error) {
@@ -32,7 +32,7 @@ func TestDurableRecoveryBatch(t *testing.T) {
 }
 
 func TestDurableHeartbeatGate(t *testing.T) {
-	m := &DurableManager{opts: DurableOptions{OfflineAfter: 30*time.Second}}
+	m := &DurableManager{opts: DurableOptions{OfflineAfter: 30 * time.Second}}
 	now := time.Now()
 	if m.heartbeatFresh(now) {
 		t.Fatal("unregistered instance admitted")
