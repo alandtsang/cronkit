@@ -69,6 +69,7 @@ func (m *Manager) CancelExecution(id uint64) error {
 	defer m.mu.Unlock()
 	cancel,ok:=m.cancels[id]
 	if !ok {
+		if m.cancelRetryLocked(id,"cancelled before retry") { return nil }
 		for i,p := range m.queue {
 			if p.execution.ID == id {
 				m.removePendingLocked(i)

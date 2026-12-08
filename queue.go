@@ -49,6 +49,7 @@ func (m *Manager) finishPendingLocked(p pendingExecution,status,reason string) {
 }
 
 func (m *Manager) discardStaleLocked(j *job) {
+	for id,r := range m.retries { if r.pending.job == j && r.pending.version != j.version { m.cancelRetryLocked(id,"job configuration changed") } }
 	for i:=0;i<len(m.queue); {
 		p:=m.queue[i]
 		if p.job==j && p.version!=j.version {

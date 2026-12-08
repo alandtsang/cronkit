@@ -33,6 +33,7 @@ type JobDefinition struct {
 	Enabled  bool
 	Timeout  time.Duration
 	Handler  JobHandler
+	Retry RetryPolicy
 	Concurrency ConcurrencyPolicy
 }
 
@@ -48,6 +49,9 @@ type JobInfo struct {
 
 type Execution struct {
 	ID          uint64
+	TriggerID uint64
+	Attempt int
+	AvailableAt time.Time
 	JobName     string
 	TriggerType string
 	Status      string
