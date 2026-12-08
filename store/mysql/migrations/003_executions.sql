@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS cron_executions (
+  id VARBINARY(128) NOT NULL,
+  trigger_id VARBINARY(128) NOT NULL,
+  namespace VARBINARY(128) NOT NULL,
+  job_name VARBINARY(128) NOT NULL,
+  attempt INT UNSIGNED NOT NULL,
+  config_version BIGINT UNSIGNED NOT NULL,
+  instance_id VARBINARY(128) NOT NULL,
+  state ENUM('running','success','failed','timeout','skipped','cancelled','lost') NOT NULL,
+  started_at DATETIME(6) NOT NULL,
+  finished_at DATETIME(6) NULL,
+  error TEXT NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_attempt (trigger_id, attempt),
+  KEY ix_history (namespace, started_at, id),
+  KEY ix_job_history (namespace, job_name, started_at, id),
+  CONSTRAINT fk_execution_trigger FOREIGN KEY (trigger_id) REFERENCES cron_triggers(id),
+  CHECK (attempt > 0),
+  CHECK ((state = 'running' AND finished_at IS NULL) OR (state <> 'running' AND finished_at IS NOT NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
