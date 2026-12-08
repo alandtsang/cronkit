@@ -20,44 +20,43 @@ type ConcurrencyPolicy string
 
 const (
 	Forbid ConcurrencyPolicy = ""
-	Allow ConcurrencyPolicy = "allow"
-	Queue ConcurrencyPolicy = "queue"
+	Allow  ConcurrencyPolicy = "allow"
+	Queue  ConcurrencyPolicy = "queue"
 )
 
 type JobHandler func(context.Context) error
 
 type JobDefinition struct {
-	Name     string
-	Schedule string
-	Timezone string
-	Enabled  bool
-	Timeout  time.Duration
-	Handler  JobHandler
-	Retry RetryPolicy
+	Name        string
+	Schedule    string
+	Timezone    string
+	Enabled     bool
+	Timeout     time.Duration
+	Handler     JobHandler
+	Retry       RetryPolicy
 	Concurrency ConcurrencyPolicy
 }
 
 type JobInfo struct {
-	Name     string
-	Schedule string
-	Timezone string
-	Enabled  bool
-	Version  uint64
-	Next     time.Time
+	Name        string
+	Schedule    string
+	Timezone    string
+	Enabled     bool
+	Version     uint64
+	Next        time.Time
 	Concurrency ConcurrencyPolicy
 }
 
 type Execution struct {
 	ID          uint64
-	TriggerID uint64
-	Attempt int
+	TriggerID   uint64
+	Attempt     int
 	AvailableAt time.Time
 	JobName     string
 	TriggerType string
 	Status      string
-	QueuedAt time.Time
+	QueuedAt    time.Time
 	StartedAt   time.Time
 	FinishedAt  time.Time
 	Error       string
 }
-

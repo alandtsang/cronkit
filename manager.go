@@ -16,45 +16,47 @@ type job struct {
 }
 
 type Manager struct {
-	mu      sync.Mutex
-	cron    *cron.Cron
-	jobs    map[string]*job
-	store   ExecutionStore
-	active  map[uint64]Execution
-	cancels map[uint64]context.CancelFunc
-	locking *LockConfig
-	nextID  uint64
-	started bool
-	closed  bool
-	ctx     context.Context
-	cancel  context.CancelFunc
-	wg      sync.WaitGroup
-	done    chan struct{}
-	limit   int
-	queueLimit int
-	queue []pendingExecution
-	retries map[uint64]*delayedRetry
-	middleware []Middleware
-	events chan Event
+	mu           sync.Mutex
+	cron         *cron.Cron
+	jobs         map[string]*job
+	store        ExecutionStore
+	active       map[uint64]Execution
+	cancels      map[uint64]context.CancelFunc
+	locking      *LockConfig
+	nextID       uint64
+	started      bool
+	closed       bool
+	ctx          context.Context
+	cancel       context.CancelFunc
+	wg           sync.WaitGroup
+	done         chan struct{}
+	limit        int
+	queueLimit   int
+	queue        []pendingExecution
+	retries      map[uint64]*delayedRetry
+	middleware   []Middleware
+	events       chan Event
 	observerDone chan struct{}
-	dropped uint64
-	logger Logger
+	dropped      uint64
+	logger       Logger
 }
 
 func New() *Manager { return NewWithStore(NewMemoryStore(1000)) }
 
 // NewWithStore accepts a local execution history provider.
 func NewWithStore(store ExecutionStore) *Manager {
-	if store == nil { store = NewMemoryStore(1000) }
+	if store == nil {
+		store = NewMemoryStore(1000)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Manager{
-		cron:   cron.New(cron.WithLocation(time.UTC)),
-		jobs:   make(map[string]*job),
-		store: store,
-		active: make(map[uint64]Execution),
+		cron:    cron.New(cron.WithLocation(time.UTC)),
+		jobs:    make(map[string]*job),
+		store:   store,
+		active:  make(map[uint64]Execution),
 		cancels: make(map[uint64]context.CancelFunc),
 		retries: make(map[uint64]*delayedRetry),
-		ctx:    ctx, cancel: cancel, done: make(chan struct{}), limit: 32, queueLimit: 1000,
+		ctx:     ctx, cancel: cancel, done: make(chan struct{}), limit: 32, queueLimit: 1000,
 	}
 }
 
@@ -74,7 +76,7 @@ func (m *Manager) Register(d JobDefinition) error {
 	}
 	j := &job{def: d, version: 1}
 	m.jobs[d.Name] = j
-	m.emitLocked(Event{Type:EventJobRegistered,JobName:d.Name,Version:j.version})
+	m.emitLocked(Event{Type: EventJobRegistered, JobName: d.Name, Version: j.version})
 	if d.Enabled {
 		m.schedule(j, s)
 	}
@@ -150,7 +152,7 @@ func (m *Manager) setEnabled(name string, enabled bool) error {
 	j.def.Enabled = enabled
 	j.version++
 	m.discardStaleLocked(j)
-	m.emitLocked(Event{Type:EventJobChanged,JobName:j.def.Name,Version:j.version})
+	m.emitLocked(Event{Type: EventJobChanged, JobName: j.def.Name, Version: j.version})
 	if enabled {
 		m.schedule(j, s)
 	}
@@ -183,7 +185,7 @@ func (m *Manager) UpdateSchedule(name, spec, timezone string, expectedVersion ui
 	j.def = d
 	j.version++
 	m.discardStaleLocked(j)
-	m.emitLocked(Event{Type:EventJobChanged,JobName:j.def.Name,Version:j.version})
+	m.emitLocked(Event{Type: EventJobChanged, JobName: j.def.Name, Version: j.version})
 	if d.Enabled {
 		m.schedule(j, s)
 	}
@@ -205,7 +207,9 @@ func (m *Manager) ListExecutions() []Execution {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := m.store.List()
-	for _, r := range m.retries { out = append(out, r.pending.execution) }
+	for _, r := range m.retries {
+		out = append(out, r.pending.execution)
+	}
 	for _, p := range m.queue {
 		out = append(out, p.execution)
 	}
@@ -222,11 +226,24 @@ func (m *Manager) Shutdown(ctx context.Context) error {
 	if !m.closed {
 		m.closed = true
 		m.started = false
-		for _, p := range m.queue { m.finishPendingLocked(p, "cancelled", "manager shutdown") }
+		for _, p := range m.queue {
+			m.finishPendingLocked(p, "cancelled", "manager shutdown")
+		}
 		m.queue = nil
-		for id := range m.retries { m.cancelRetryLocked(id, "manager shutdown") }
+		for id := range m.retries {
+			m.cancelRetryLocked(id, "manager shutdown")
+		}
 		stopped := m.cron.Stop()
-		go func() { <-stopped.Done(); m.wg.Wait(); m.cancel(); if m.events != nil { close(m.events); <-m.observerDone }; close(m.done) }()
+		go func() {
+			<-stopped.Done()
+			m.wg.Wait()
+			m.cancel()
+			if m.events != nil {
+				close(m.events)
+				<-m.observerDone
+			}
+			close(m.done)
+		}()
 	}
 	m.mu.Unlock()
 	select {

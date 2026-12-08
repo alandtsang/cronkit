@@ -11,28 +11,30 @@ type ExecutionStore interface {
 }
 
 type MemoryStore struct {
-	mu sync.Mutex
-	limit int
+	mu      sync.Mutex
+	limit   int
 	history []Execution
 }
 
 func NewMemoryStore(limit int) *MemoryStore {
-	if limit <= 0 { limit = 1000 }
-	return &MemoryStore{limit:limit}
+	if limit <= 0 {
+		limit = 1000
+	}
+	return &MemoryStore{limit: limit}
 }
 
 func (s *MemoryStore) Record(e Execution) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.history = append(s.history,e)
-	if len(s.history)>s.limit {
-		copy(s.history,s.history[len(s.history)-s.limit:])
-		s.history=s.history[:s.limit]
+	s.history = append(s.history, e)
+	if len(s.history) > s.limit {
+		copy(s.history, s.history[len(s.history)-s.limit:])
+		s.history = s.history[:s.limit]
 	}
 }
 
 func (s *MemoryStore) List() []Execution {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append([]Execution(nil),s.history...)
+	return append([]Execution(nil), s.history...)
 }

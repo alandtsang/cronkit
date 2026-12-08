@@ -8,23 +8,23 @@ import (
 )
 
 var (
-	ErrHeld = errors.New("cronkit: lock held")
-	ErrLost = errors.New("cronkit: lease lost")
+	ErrHeld    = errors.New("cronkit: lock held")
+	ErrLost    = errors.New("cronkit: lease lost")
 	ErrInvalid = errors.New("cronkit: invalid lease request")
 )
 
 type AcquireOptions struct {
 	Owner string
-	TTL time.Duration
+	TTL   time.Duration
 }
 
 type Locker interface {
-	Acquire(context.Context,string,AcquireOptions) (Lease,error)
+	Acquire(context.Context, string, AcquireOptions) (Lease, error)
 }
 
 type Lease interface {
 	Key() string
 	Token() string
-	Renew(context.Context,time.Duration) error
+	Renew(context.Context, time.Duration) error
 	Release(context.Context) error
 }
