@@ -33,6 +33,7 @@ type Manager struct {
 	limit   int
 	queueLimit int
 	queue []pendingExecution
+	retries map[uint64]*delayedRetry
 }
 
 func New() *Manager { return NewWithStore(NewMemoryStore(1000)) }
@@ -47,6 +48,7 @@ func NewWithStore(store ExecutionStore) *Manager {
 		store: store,
 		active: make(map[uint64]Execution),
 		cancels: make(map[uint64]context.CancelFunc),
+		retries: make(map[uint64]*delayedRetry),
 		ctx:    ctx, cancel: cancel, done: make(chan struct{}), limit: 32, queueLimit: 1000,
 	}
 }
@@ -195,6 +197,7 @@ func (m *Manager) ListExecutions() []Execution {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	out := m.store.List()
+	for _, r := range m.retries { out = append(out, r.pending.execution) }
 	for _, p := range m.queue {
 		out = append(out, p.execution)
 	}
@@ -213,6 +216,7 @@ func (m *Manager) Shutdown(ctx context.Context) error {
 		m.started = false
 		for _, p := range m.queue { m.finishPendingLocked(p, "cancelled", "manager shutdown") }
 		m.queue = nil
+		for id := range m.retries { m.cancelRetryLocked(id, "manager shutdown") }
 		stopped := m.cron.Stop()
 		go func() { <-stopped.Done(); m.wg.Wait(); m.cancel(); close(m.done) }()
 	}
