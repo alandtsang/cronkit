@@ -24,6 +24,9 @@ type DurableOptions struct {
 	OnError      func(error)
 	// MisfireGrace bounds how late a scheduled instant may be enqueued.
 	MisfireGrace time.Duration
+	ReconcileInterval time.Duration
+	HeartbeatInterval time.Duration
+	OfflineAfter time.Duration
 }
 
 type DurableManager struct {
@@ -35,10 +38,13 @@ type DurableManager struct {
 	cancel   context.CancelFunc
 	done     chan struct{}
 	wg       sync.WaitGroup
+	instance store.Instance
+	drainDone chan struct{}
+	drainErr error
 }
 
 func NewDurable(o DurableOptions) (*DurableManager, error) {
-	if o.Store == nil || o.Locker == nil || len(o.Namespace) == 0 || len(o.Namespace) > 128 || len(o.InstanceID) == 0 || len(o.InstanceID) > 128 || o.Workers < 0 || o.Workers > 1000 || o.PollInterval < 0 || o.LeaseTTL < 0 || o.MisfireGrace < 0 {
+	if o.Store == nil || o.Locker == nil || len(o.Namespace) == 0 || len(o.Namespace) > 128 || len(o.InstanceID) == 0 || len(o.InstanceID) > 128 || o.Workers < 0 || o.Workers > 1000 || o.PollInterval < 0 || o.LeaseTTL < 0 || o.MisfireGrace < 0 || o.ReconcileInterval < 0 || o.HeartbeatInterval < 0 || o.OfflineAfter < 0 {
 		return nil, store.ErrInvalid
 	}
 	if o.Workers == 0 {
@@ -46,6 +52,18 @@ func NewDurable(o DurableOptions) (*DurableManager, error) {
 	}
 	if o.PollInterval == 0 {
 		o.PollInterval = time.Second
+	}
+	if o.ReconcileInterval == 0 {
+		o.ReconcileInterval = 3 * time.Second
+	}
+	if o.HeartbeatInterval == 0 {
+		o.HeartbeatInterval = 10 * time.Second
+	}
+	if o.OfflineAfter == 0 {
+		o.OfflineAfter = 30 * time.Second
+	}
+	if o.OfflineAfter <= o.HeartbeatInterval {
+		return nil, store.ErrInvalid
 	}
 	if o.MisfireGrace == 0 {
 		o.MisfireGrace = 5 * time.Second
@@ -56,7 +74,7 @@ func NewDurable(o DurableOptions) (*DurableManager, error) {
 	if o.LeaseTTL < 3*time.Millisecond || o.LeaseTTL%time.Millisecond != 0 {
 		return nil, store.ErrInvalid
 	}
-	return &DurableManager{opts: o, handlers: make(map[string]JobHandler), done: make(chan struct{})}, nil
+	return &DurableManager{opts: o, handlers: make(map[string]JobHandler), done: make(chan struct{}), drainDone: make(chan struct{})}, nil
 }
 
 // Register persists defaults without overwriting existing configuration.
@@ -140,14 +158,17 @@ func (m *DurableManager) Start(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := m.opts.Store.RegisterInstance(ctx, store.Instance{Namespace: m.opts.Namespace, ID: m.opts.InstanceID, State: store.Online, Jobs: names}); err != nil {
+	m.instance = store.Instance{Namespace: m.opts.Namespace, ID: m.opts.InstanceID, State: store.Online, Jobs: names}
+	if err := m.opts.Store.RegisterInstance(ctx, m.instance); err != nil {
 		return err
 	}
 	run, cancel := context.WithCancel(context.Background())
 	m.cancel = cancel
 	m.started = true
 	m.wg.Add(1)
-	go m.scheduleLoop(run, schedules)
+	go m.scheduleLoop(run, schedules, names)
+	m.wg.Add(1)
+	go m.heartbeatLoop(run, m.instance)
 	for i := 0; i < m.opts.Workers; i++ {
 		m.wg.Add(1)
 		go m.worker(run, names)
@@ -161,16 +182,25 @@ func (m *DurableManager) Start(ctx context.Context) error {
 
 func (m *DurableManager) Shutdown(ctx context.Context) error {
 	m.mu.Lock()
-	m.closed = true
 	if !m.started {
+		m.closed = true
 		m.mu.Unlock()
 		return nil
 	}
-	m.cancel()
+	if !m.closed {
+		m.closed = true
+		m.cancel()
+		go m.markDraining()
+	}
 	m.mu.Unlock()
 	select {
 	case <-m.done:
-		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	select {
+	case <-m.drainDone:
+		return m.drainErr
 	case <-ctx.Done():
 		return ctx.Err()
 	}

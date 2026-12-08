@@ -1,0 +1,7 @@
+# Configuration reconciliation and instance liveness
+
+DurableManager exposes GetJob, ListJobs, UpdateJob, Pause, Resume, UpdateSchedule and ListInstances. Updates use store CAS; conflicts are returned to callers. Pause does not cancel running handlers. Configuration is polled every three seconds by default; unchanged calendars retain the next nominal slot while changed or newly enabled calendars start from the fresh snapshot. Store version checks reject stale enqueues and claims. A failed snapshot retains the previous schedule set and reports an error. One invalid job can block a snapshot; reads are sequential and not a transactional snapshot.
+
+Heartbeat defaults to ten seconds; OfflineAfter defaults to thirty seconds. Offline is a derived display status using the caller clock, not an authoritative admission fence. Shutdown cancels local scheduling and consumption and attempts to persist Draining with a bounded background operation; the result is returned after workers exit. A failed drain is not retried automatically. Existing MySQL heartbeat semantics reject Online after Draining. Active handlers receive cooperative cancellation. Heartbeat failures are reported but do not automatically stop consumption. Recovery, heartbeat freshness enforcement, final config revalidation and stronger lease safety remain pending.
+
+Tests cover CAS and reconciliation with fakes; real database and lifecycle fault tests remain pending. No schema changes or dependencies.

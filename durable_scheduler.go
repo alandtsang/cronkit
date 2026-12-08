@@ -96,9 +96,21 @@ func nextDue(s *durableSchedule, now time.Time, grace time.Duration) (time.Time,
 	return at, true
 }
 
-func (m *DurableManager) scheduleLoop(ctx context.Context, schedules []durableSchedule) {
+func (m *DurableManager) scheduleLoop(ctx context.Context, schedules []durableSchedule, names []string) {
 	defer m.wg.Done()
+	nextSync := time.Now().Add(m.opts.ReconcileInterval)
 	for ctx.Err() == nil {
+		if !time.Now().Before(nextSync) {
+			op, cancel := context.WithTimeout(ctx, m.opts.LeaseTTL/3)
+			fresh, err := m.loadSchedules(op, names, time.Now())
+			cancel()
+			if err == nil {
+				schedules = reconcileSchedules(schedules, fresh)
+			} else if ctx.Err() == nil {
+				m.report(err)
+			}
+			nextSync = time.Now().Add(m.opts.ReconcileInterval)
+		}
 		for i := range schedules {
 			if ctx.Err() != nil {
 				return
@@ -115,7 +127,10 @@ func (m *DurableManager) scheduleLoop(ctx context.Context, schedules []durableSc
 				m.report(err)
 			}
 		}
-		wait := time.Second
+		wait := time.Until(nextSync)
+		if wait > time.Second {
+			wait = time.Second
+		}
 		now := time.Now().UTC()
 		for _, s := range schedules {
 			if !s.next.IsZero() && s.next.Sub(now) < wait {
