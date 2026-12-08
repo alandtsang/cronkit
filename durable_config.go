@@ -106,7 +106,11 @@ func (m *DurableManager) heartbeatLoop(ctx context.Context, i store.Instance) {
 			return
 		case <-ticker.C:
 			op, cancel := context.WithTimeout(ctx, m.opts.LeaseTTL/3)
+			start := time.Now()
 			err := m.opts.Store.Heartbeat(op, i)
+			if err == nil {
+				m.recordHeartbeat(start)
+			}
 			cancel()
 			if ctx.Err() == nil {
 				m.report(err)
