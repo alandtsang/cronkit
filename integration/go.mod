@@ -8,4 +8,4 @@ require (
  github.com/redis/go-redis/v9 v9.5.1
 )
 
-replace github.com/alandtsang/cronkit => ..
+replace github.com/alandtsang/cronkit => ../
