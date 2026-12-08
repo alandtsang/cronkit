@@ -11,10 +11,14 @@ type Options struct {
 	MaxQueueSize int
 	Store ExecutionStore
 	Locking *LockConfig
+	Middleware []Middleware
+	Observers []Observer
+	Logger Logger
+	EventBuffer int
 }
 
 func NewWithOptions(o Options) (*Manager,error) {
-	if o.MaxWorkers < 0 || o.MaxQueueSize < 0 {
+	if o.MaxWorkers < 0 || o.MaxQueueSize < 0 || o.EventBuffer < 0 {
 		return nil,errors.New("cronkit: invalid capacity")
 	}
 	var m *Manager
@@ -25,6 +29,7 @@ func NewWithOptions(o Options) (*Manager,error) {
 	} else {m = NewWithStore(o.Store)}
 	if o.MaxWorkers > 0 {m.limit = o.MaxWorkers}
 	if o.MaxQueueSize > 0 {m.queueLimit = o.MaxQueueSize}
+	if err := m.configureExtensions(o); err != nil { m.cancel(); return nil,err }
 	return m,nil
 }
 
@@ -45,7 +50,7 @@ func (m *Manager) finishPendingLocked(p pendingExecution,status,reason string) {
 	e.Status=status
 	e.Error=reason
 	e.FinishedAt=time.Now().UTC()
-	m.store.Record(e)
+	m.recordLocked(e)
 }
 
 func (m *Manager) discardStaleLocked(j *job) {

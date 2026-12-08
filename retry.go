@@ -60,6 +60,7 @@ func (m *Manager) scheduleRetryLocked(j *job, previous Execution,p RetryPolicy) 
 	}
 	r:=&delayedRetry{pending:pending}
 	m.retries[e.ID]=r
+	m.emitLocked(Event{Type:EventExecutionPending,JobName:e.JobName,Execution:e})
 	r.timer=time.AfterFunc(delay,func(){
 		m.mu.Lock()
 		defer m.mu.Unlock()
