@@ -33,7 +33,7 @@ func (s *Store) Complete(ctx context.Context, c store.Completion) error {
 	if err := validateCompletion(c); err != nil {
 		return err
 	}
-	return s.transaction(ctx, func(tx *sql.Tx) error {
+	return s.retryTransaction(ctx, func(tx *sql.Tx) error {
 		claim, err := lockClaim(ctx, tx, c.Namespace, c.TriggerID, c.ClaimToken)
 		if err != nil {
 			return err

@@ -59,7 +59,11 @@ func maintainLease(lease locker.Lease, ttl time.Duration, cancelHandler context.
 				return
 			case <-ticker.C:
 				opctx, finish := context.WithTimeout(context.Background(), ttl/3)
+				started := time.Now()
 				err := lease.Renew(opctx, ttl)
+				if err == nil && (opctx.Err() != nil || time.Since(started) >= ttl/3) {
+					err = locker.ErrLost
+				}
 				finish()
 				if err != nil {
 					cancelHandler()
