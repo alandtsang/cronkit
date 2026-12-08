@@ -2,53 +2,11 @@ package cronkit
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"sync"
 	"time"
 
 	"github.com/robfig/cron/v3"
 )
-
-var (
-	ErrNotFound   = errors.New("cronkit: job not found")
-	ErrDuplicate  = errors.New("cronkit: duplicate job")
-	ErrPaused     = errors.New("cronkit: job paused")
-	ErrNotRunning = errors.New("cronkit: manager not running")
-	ErrConflict   = errors.New("cronkit: config version conflict")
-	ErrBusy       = errors.New("cronkit: execution capacity exhausted")
-	ErrClosed     = errors.New("cronkit: manager closed")
-)
-
-type JobHandler func(context.Context) error
-
-type JobDefinition struct {
-	Name     string
-	Schedule string
-	Timezone string
-	Enabled  bool
-	Timeout  time.Duration
-	Handler  JobHandler
-}
-
-type JobInfo struct {
-	Name     string
-	Schedule string
-	Timezone string
-	Enabled  bool
-	Version  uint64
-	Next     time.Time
-}
-
-type Execution struct {
-	ID          uint64
-	JobName     string
-	TriggerType string
-	Status      string
-	StartedAt   time.Time
-	FinishedAt  time.Time
-	Error       string
-}
 
 type job struct {
 	def     JobDefinition
@@ -61,7 +19,7 @@ type Manager struct {
 	mu      sync.Mutex
 	cron    *cron.Cron
 	jobs    map[string]*job
-	history []Execution
+	store   ExecutionStore
 	active  map[uint64]Execution
 	nextID  uint64
 	started bool
@@ -73,28 +31,19 @@ type Manager struct {
 	limit   int
 }
 
-func New() *Manager {
+func New() *Manager { return NewWithStore(NewMemoryStore(1000)) }
+
+// NewWithStore accepts a local execution history provider.
+func NewWithStore(store ExecutionStore) *Manager {
+	if store == nil { store = NewMemoryStore(1000) }
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Manager{
 		cron:   cron.New(cron.WithLocation(time.UTC)),
 		jobs:   make(map[string]*job),
+		store: store,
 		active: make(map[uint64]Execution),
 		ctx:    ctx, cancel: cancel, done: make(chan struct{}), limit: 32,
 	}
-}
-
-func parse(d JobDefinition) (cron.Schedule, error) {
-	if d.Name == "" || d.Handler == nil || d.Timeout < 0 {
-		return nil, errors.New("cronkit: invalid job definition")
-	}
-	spec := d.Schedule
-	if d.Timezone != "" {
-		if _, err := time.LoadLocation(d.Timezone); err != nil {
-			return nil, err
-		}
-		spec = "CRON_TZ=" + d.Timezone + " " + spec
-	}
-	return cron.ParseStandard(spec)
 }
 
 // Register declares a local handler. Enabled must be explicitly set to true.
@@ -117,20 +66,6 @@ func (m *Manager) Register(d JobDefinition) error {
 		m.schedule(j, s)
 	}
 	return nil
-}
-
-// schedule is called under m.mu. A version guard rejects stale callbacks.
-func (m *Manager) schedule(j *job, s cron.Schedule) {
-	name, version := j.def.Name, j.version
-	j.entry = m.cron.Schedule(s, cron.FuncJob(func() {
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		current, ok := m.jobs[name]
-		if !ok || current.version != version || !current.def.Enabled {
-			return
-		}
-		_, _ = m.triggerLocked(current, "scheduled")
-	}))
 }
 
 func (m *Manager) Start(ctx context.Context) error {
@@ -249,81 +184,10 @@ func (m *Manager) Trigger(name string) (uint64, error) {
 	return m.triggerLocked(j, "manual")
 }
 
-func (m *Manager) record(e Execution) {
-	m.history = append(m.history, e)
-	if len(m.history) > 1000 {
-		copy(m.history, m.history[len(m.history)-1000:])
-		m.history = m.history[:1000]
-	}
-}
-
-func (m *Manager) triggerLocked(j *job, kind string) (uint64, error) {
-	if m.closed || !m.started {
-		return 0, ErrNotRunning
-	}
-	if !j.def.Enabled {
-		return 0, ErrPaused
-	}
-	m.nextID++
-	e := Execution{ID: m.nextID, JobName: j.def.Name, TriggerType: kind, StartedAt: time.Now().UTC()}
-	if j.running || len(m.active) >= m.limit {
-		e.Status = "skipped"
-		e.FinishedAt = time.Now().UTC()
-		e.Error = ErrBusy.Error()
-		m.record(e)
-		return e.ID, ErrBusy
-	}
-	e.Status = "running"
-	m.active[e.ID] = e
-	j.running = true
-	d := j.def
-	m.wg.Add(1)
-	go m.execute(j, d, e)
-	return e.ID, nil
-}
-
-func (m *Manager) execute(j *job, d JobDefinition, e Execution) {
-	defer m.wg.Done()
-	ctx := m.ctx
-	if d.Timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, d.Timeout)
-		defer cancel()
-	}
-	defer func() {
-		if p := recover(); p != nil {
-			e.Status = "failed"
-			e.Error = fmt.Sprint(p)
-		}
-		e.FinishedAt = time.Now().UTC()
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		delete(m.active, e.ID)
-		j.running = false
-		m.record(e)
-	}()
-	err := d.Handler(ctx)
-	switch {
-	case errors.Is(ctx.Err(), context.DeadlineExceeded):
-		e.Status = "timeout"
-	case errors.Is(ctx.Err(), context.Canceled):
-		e.Status = "cancelled"
-	case err != nil:
-		e.Status = "failed"
-	default:
-		e.Status = "success"
-	}
-	if err != nil {
-		e.Error = err.Error()
-	} else if ctx.Err() != nil {
-		e.Error = ctx.Err().Error()
-	}
-}
-
 func (m *Manager) ListExecutions() []Execution {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	out := append([]Execution(nil), m.history...)
+	out := m.store.List()
 	for _, e := range m.active {
 		out = append(out, e)
 	}
