@@ -63,6 +63,7 @@ func (m *Manager) execute(ctx context.Context, cancel context.CancelFunc, j *job
 	}
 	defer func() {
 		if p := recover(); p != nil || !completed {
+			retryable = false
 			if e.Status != "lost" { e.Status = "failed" }
 			if p != nil {
 				e.Error = fmt.Sprint(p)
@@ -95,7 +96,7 @@ func (m *Manager) execute(ctx context.Context, cancel context.CancelFunc, j *job
 			if err := <-lost; err != nil { e.Status = "lost"; e.Error = err.Error() }
 			rctx, rcancel := context.WithTimeout(context.Background(), m.locking.TTL/3)
 			defer rcancel()
-			if err := lease.Release(rctx); err != nil { e.Status = "lost"; e.Error = err.Error() }
+			if err := releaseLease(rctx,lease); err != nil { e.Status = "lost"; e.Error = err.Error() }
 		}()
 	}
 	var err error
@@ -119,3 +120,17 @@ func (m *Manager) execute(ctx context.Context, cancel context.CancelFunc, j *job
 	}
 }
 
+
+// releaseLease treats a provider panic as uncertain ownership.
+func releaseLease(ctx context.Context, lease locker.Lease) (err error) {
+	returned := false
+	defer func() {
+		if !returned {
+			recover()
+			err = locker.ErrLost
+		}
+	}()
+	err = lease.Release(ctx)
+	returned = true
+	return err
+}

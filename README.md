@@ -53,7 +53,7 @@ func main() {
 - Opt-in fixed/exponential retry with jitter and attempt history.
 - Middleware, execution context metadata, bounded asynchronous observers and local stats.
 
-See [SDK usage and limitations](docs/10-sdk-usage.md) and [basic example](examples/basic/main.go).
+See [SDK usage and limitations](docs/10-sdk-usage.md) and [basic example](examples/basic/main.go) and [advanced example](examples/advanced/main.go).
 
 ## Roadmap
 
