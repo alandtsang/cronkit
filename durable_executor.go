@@ -6,7 +6,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/alandtsang/cronkit/locker"
 	"github.com/alandtsang/cronkit/store"
@@ -20,7 +22,11 @@ type durableClaimLease struct {
 func (l durableClaimLease) Key() string   { return l.c.Trigger.ID }
 func (l durableClaimLease) Token() string { return l.c.Token }
 func (l durableClaimLease) Renew(ctx context.Context, ttl time.Duration) error {
+	start := time.Now()
 	_, err := l.m.opts.Store.RenewClaim(ctx, l.c.Trigger.Job.Namespace, l.Key(), l.Token(), ttl)
+	if err == nil && (time.Since(start) >= ttl/3 || ctx.Err() != nil) {
+		return store.ErrClaimLost
+	}
 	return err
 }
 func (l durableClaimLease) Release(context.Context) error { return nil }
@@ -61,12 +67,13 @@ func (m *DurableManager) executeClaim(parent context.Context, c store.Claim) {
 			m.report(err)
 		} else {
 			op, finish := context.WithTimeout(context.Background(), ttl/3)
-			m.report(m.opts.Store.Complete(op, result))
+			result.Error = durableErrorText(result.Error)
+			m.report(safeDurableCall(func() error { return m.opts.Store.Complete(op, result) }))
 			finish()
 		}
 		if jobLease != nil {
 			op, finish := context.WithTimeout(context.Background(), ttl/3)
-			m.report(jobLease.Release(op))
+			m.report(safeDurableCall(func() error { return jobLease.Release(op) }))
 			finish()
 		}
 	}()
@@ -90,7 +97,11 @@ func (m *DurableManager) executeClaim(parent context.Context, c store.Claim) {
 				return
 			}
 			op, finish := context.WithTimeout(ctx, ttl/3)
+			acquiredAt := time.Now()
 			jobLease, err = m.opts.Locker.Acquire(op, durableLockKey(j.Key), locker.AcquireOptions{Owner: m.opts.InstanceID, TTL: ttl})
+			if err == nil && (time.Since(acquiredAt) >= ttl/3 || op.Err() != nil || jobLease == nil) {
+				err = locker.ErrLost
+			}
 			finish()
 			if err != nil {
 				result.Error = err.Error()
@@ -100,6 +111,18 @@ func (m *DurableManager) executeClaim(parent context.Context, c store.Claim) {
 				return
 			}
 			stopJob, jobResult = maintainLease(jobLease, ttl, cancel)
+		}
+		op, finish = context.WithTimeout(ctx, ttl/3)
+		current, err := m.opts.Store.GetJob(op, c.Trigger.Job)
+		finish()
+		if err != nil {
+			result.Error = err.Error()
+			return
+		}
+		if !current.Enabled || current.Version != j.Version {
+			result.State = store.Skipped
+			result.Error = "job configuration changed before handler entry"
+			return
 		}
 		if j.Timeout > 0 {
 			var finish context.CancelFunc
@@ -129,4 +152,29 @@ func (m *DurableManager) executeClaim(parent context.Context, c store.Claim) {
 	}
 	run()
 	normal = true
+}
+
+func durableErrorText(s string) string {
+	s = strings.ToValidUTF8(s, "\uFFFD")
+	if len(s) <= 65535 {
+		return s
+	}
+	s = s[:65535]
+	for !utf8.ValidString(s) {
+		s = s[:len(s)-1]
+	}
+	return s
+}
+
+func safeDurableCall(fn func() error) (err error) {
+	normal := false
+	defer func() {
+		if !normal {
+			p := recover()
+			err = fmt.Errorf("provider panic: %v", p)
+		}
+	}()
+	err = fn()
+	normal = true
+	return err
 }

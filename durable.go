@@ -27,25 +27,35 @@ type DurableOptions struct {
 	ReconcileInterval time.Duration
 	HeartbeatInterval time.Duration
 	OfflineAfter      time.Duration
+	RecoveryInterval  time.Duration
+	RecoveryBatch     int
 }
 
 type DurableManager struct {
-	mu        sync.Mutex
-	opts      DurableOptions
-	handlers  map[string]JobHandler
-	started   bool
-	closed    bool
-	cancel    context.CancelFunc
-	done      chan struct{}
-	wg        sync.WaitGroup
-	instance  store.Instance
-	drainDone chan struct{}
-	drainErr  error
+	mu            sync.Mutex
+	opts          DurableOptions
+	handlers      map[string]JobHandler
+	started       bool
+	closed        bool
+	cancel        context.CancelFunc
+	done          chan struct{}
+	wg            sync.WaitGroup
+	instance      store.Instance
+	drainDone     chan struct{}
+	drainErr      error
+	heartbeatMu   sync.Mutex
+	lastHeartbeat time.Time
 }
 
 func NewDurable(o DurableOptions) (*DurableManager, error) {
-	if o.Store == nil || o.Locker == nil || len(o.Namespace) == 0 || len(o.Namespace) > 128 || len(o.InstanceID) == 0 || len(o.InstanceID) > 128 || o.Workers < 0 || o.Workers > 1000 || o.PollInterval < 0 || o.LeaseTTL < 0 || o.MisfireGrace < 0 || o.ReconcileInterval < 0 || o.HeartbeatInterval < 0 || o.OfflineAfter < 0 {
+	if o.Store == nil || o.Locker == nil || len(o.Namespace) == 0 || len(o.Namespace) > 128 || len(o.InstanceID) == 0 || len(o.InstanceID) > 128 || o.Workers < 0 || o.Workers > 1000 || o.PollInterval < 0 || o.LeaseTTL < 0 || o.MisfireGrace < 0 || o.ReconcileInterval < 0 || o.HeartbeatInterval < 0 || o.OfflineAfter < 0 || o.RecoveryInterval < 0 || o.RecoveryBatch < 0 || o.RecoveryBatch > 1000 {
 		return nil, store.ErrInvalid
+	}
+	if o.RecoveryInterval == 0 {
+		o.RecoveryInterval = 5 * time.Second
+	}
+	if o.RecoveryBatch == 0 {
+		o.RecoveryBatch = 100
 	}
 	if o.Workers == 0 {
 		o.Workers = 4
@@ -159,9 +169,11 @@ func (m *DurableManager) Start(ctx context.Context) error {
 		return err
 	}
 	m.instance = store.Instance{Namespace: m.opts.Namespace, ID: m.opts.InstanceID, State: store.Online, Jobs: names}
+	registeredAt := time.Now()
 	if err := m.opts.Store.RegisterInstance(ctx, m.instance); err != nil {
 		return err
 	}
+	m.recordHeartbeat(registeredAt)
 	run, cancel := context.WithCancel(context.Background())
 	m.cancel = cancel
 	m.started = true
@@ -169,6 +181,8 @@ func (m *DurableManager) Start(ctx context.Context) error {
 	go m.scheduleLoop(run, schedules, names)
 	m.wg.Add(1)
 	go m.heartbeatLoop(run, m.instance)
+	m.wg.Add(1)
+	go m.recoveryLoop(run)
 	for i := 0; i < m.opts.Workers; i++ {
 		m.wg.Add(1)
 		go m.worker(run, names)
@@ -217,12 +231,16 @@ func (m *DurableManager) report(err error) {
 func (m *DurableManager) worker(ctx context.Context, names []string) {
 	defer m.wg.Done()
 	for ctx.Err() == nil {
-		op, cancel := context.WithTimeout(ctx, m.opts.LeaseTTL/3)
+		var c store.Claim
+		err := store.ErrNoWork
 		start := time.Now()
-		c, err := m.opts.Store.Claim(op, store.ClaimRequest{Namespace: m.opts.Namespace, InstanceID: m.opts.InstanceID, Jobs: names, TTL: m.opts.LeaseTTL})
-		cancel()
+		if m.heartbeatFresh(start) {
+			op, cancel := context.WithTimeout(ctx, m.opts.LeaseTTL/3)
+			c, err = m.opts.Store.Claim(op, store.ClaimRequest{Namespace: m.opts.Namespace, InstanceID: m.opts.InstanceID, Jobs: names, TTL: m.opts.LeaseTTL})
+			cancel()
+		}
 		if err == nil {
-			if time.Since(start) >= m.opts.LeaseTTL/3 {
+			if time.Since(start) >= m.opts.LeaseTTL/3 || !m.heartbeatFresh(time.Now()) {
 				m.report(store.ErrClaimLost)
 			} else {
 				m.executeClaim(ctx, c)
