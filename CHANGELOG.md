@@ -1,10 +1,16 @@
 # Changelog
 
-All notable changes will be documented here.
-
-## Unreleased
+## Unreleased — v0.1.0 candidate
 
 ### Added
-- Initial architecture, project scope, roadmap, SDK contract drafts, distributed consistency design, API/UI specifications and testing strategy.
+- Embeddable scheduler and runtime job management.
+- Local execution history and memory lease provider.
+- Concurrency policies, bounded queue, cooperative cancellation and timeout.
+- Opt-in retries with attempt history and backoff.
+- Middleware, observers, logger and local statistics.
+- Lease renewal, contention and loss regression tests.
 
-> This release contains documentation only; no working SDK or Web UI.
+### Limitations
+- Local state only; no durable queue, distributed deduplication or crash recovery.
+- No MySQL/Redis providers or HTTP/Web UI yet.
+- Observer events are best effort; handler cancellation is cooperative.

@@ -1,78 +1,68 @@
 # CronKit
 
-A lightweight, embeddable, distributed cron job management toolkit for Go, powered by [robfig/cron/v3](https://github.com/robfig/cron), with pluggable storage and locking, manual triggers, dynamic scheduling, execution history, and an embedded Web UI.
+An embeddable cron job management toolkit for Go, powered by [robfig/cron/v3](https://github.com/robfig/cron).
 
-> **Status:** architecture and API design phase. The Go SDK, distributed queue, and Web UI have **not yet been implemented**. Examples below are proposed APIs, not working code.
+**v0.1 release candidate:** local scheduling and execution SDK. Durable distributed scheduling and Web UI are planned, not implemented.
 
-## Goals
+## Install
 
-- Embed in existing Go services; no mandatory control-plane deployment.
-- Register business handlers in Go, manage schedules and execution at runtime.
-- Support manual asynchronous dispatch, per-job pause/resume, and versioned configuration.
-- Support pluggable MySQL / Redis distributed leases and persistent execution history.
-- Provide HTTP management endpoints and an embedded Web UI, protected by host authentication.
-- Explicitly document failure modes: **at-least-once recovery is not exactly-once business execution**.
-
-## Architecture
-
-```text
-Go SDK / HTTP API / Web UI
-           |
-    Registry + Config Manager + Reconciler
-           |
-  robfig cron Scheduler + Manual Trigger
-           |
-     Persistent Trigger Queue
-           |
-   Workers -> Execution Engine -> Job Handler
-           |
-  Store (MySQL/SQLite/Memory) + Locker (MySQL/Redis/Memory)
+```sh
+go get github.com/alandtsang/cronkit
 ```
 
-Scheduler generates requests; the execution engine applies concurrency, leases, timeouts, retries, status transitions, and history. All time-based and manual requests share the same execution path.
+Minimum target: Go 1.19. CI tests Go 1.19.13 and stable. Go 1.19 is no longer security-maintained; prefer a supported version in production.
 
-## Documentation
+## Quick start
 
-- [Product scope](docs/01-product-design.md)
-- [Architecture](docs/02-system-architecture.md)
-- [SDK contracts](docs/03-sdk-interface-design.md)
-- [Database design](docs/04-database-design.md)
-- [Distributed semantics](docs/05-distributed-design.md)
-- [Roadmap](docs/06-development-roadmap.md)
-- [HTTP API](docs/07-http-api-design.md)
-- [Web UI](docs/08-web-ui-design.md)
-- [Testing](docs/09-testing-strategy.md)
-- [Development rules](AGENTS.md)
+```go
+package main
 
-## Intended deployment modes
+import (
+    "context"
+    "log"
+    "time"
 
-| Store | Locker | Intended usage |
-| --- | --- | --- |
-| Memory | Memory | Development or single process only |
-| SQLite | Memory | Single-instance persistence |
-| MySQL | MySQL | Distributed services without Redis |
-| MySQL | Redis | Distributed services with existing Redis |
-| Custom | Custom | Implement the public contracts |
+    "github.com/alandtsang/cronkit"
+)
 
-MySQL is the first production Store target. Redis is a Locker backend, **not** a replacement for the durable trigger queue.
+func main() {
+    m := cronkit.New()
+    ctx := context.Background()
+    if err := m.Register(cronkit.JobDefinition{
+        Name: "sync", Schedule: "*/5 * * * *", Enabled: true,
+        Timeout: 10 * time.Second,
+        Handler: func(ctx context.Context) error {
+            log.Println("sync")
+            return nil
+        },
+    }); err != nil { log.Fatal(err) }
+    if err := m.Start(ctx); err != nil { log.Fatal(err) }
+    if _, err := m.Trigger("sync"); err != nil { log.Fatal(err) }
+    if err := m.Shutdown(ctx); err != nil { log.Fatal(err) }
+}
+```
 
-## Initial roadmap
+## Implemented features
 
-- **v0.1**: registry, robfig adapter, local execution, management operations, memory providers, tests.
-- **v0.2**: MySQL Store and durable queue, MySQL/Redis lockers, distributed deduplication, leases, recovery.
-- **v0.3**: HTTP API, embedded management UI, RBAC hooks, observability, audit.
-- **v1.0**: contract tests, multi-instance fault tests, documented API guarantees.
+- Five-field cron expressions, timezone support, manual asynchronous triggers.
+- Per-job pause/resume and version-checked schedule updates.
+- Local bounded execution history, worker capacity and pending queue.
+- Forbid (default), Allow and Queue concurrency policies.
+- Cooperative cancellation and timeout, panic recovery.
+- Pluggable lease interface and in-process memory locker.
+- Opt-in fixed/exponential retry with jitter and attempt history.
+- Middleware, execution context metadata, bounded asynchronous observers and local stats.
 
-See [ROADMAP.md](ROADMAP.md) for acceptance criteria.
+See [SDK usage and limitations](docs/10-sdk-usage.md) and [basic example](examples/basic/main.go).
 
-## Non-goals (initial releases)
+## Roadmap
 
-Arbitrary remote code execution, DAG workflows, shell script uploading, a mandatory standalone scheduler server, and unconditional exactly-once execution guarantees.
+- v0.2: durable MySQL store/queue, MySQL and Redis lockers, distributed deduplication and recovery.
+- v0.3: HTTP API, Web UI, authentication hooks, metrics adapters and audit.
+- v1.0: stable contracts and production fault testing.
+
+The [architecture](docs/02-system-architecture.md), [SDK design](docs/03-sdk-interface-design.md), [database design](docs/04-database-design.md), [distributed design](docs/05-distributed-design.md) and [API design](docs/07-http-api-design.md) describe future targets, not current API guarantees.
 
 ## License
 
 Apache-2.0; see [LICENSE](LICENSE).
-
-## Go compatibility
-
-Target minimum Go version: **1.19**. This is a design requirement, not a verified build guarantee yet. Go 1.19 is no longer security-maintained; use a supported Go release in production. Pin direct and transitive dependencies to versions compatible with the minimum.
