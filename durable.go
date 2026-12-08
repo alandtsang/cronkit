@@ -23,24 +23,24 @@ type DurableOptions struct {
 	LeaseTTL     time.Duration
 	OnError      func(error)
 	// MisfireGrace bounds how late a scheduled instant may be enqueued.
-	MisfireGrace time.Duration
+	MisfireGrace      time.Duration
 	ReconcileInterval time.Duration
 	HeartbeatInterval time.Duration
-	OfflineAfter time.Duration
+	OfflineAfter      time.Duration
 }
 
 type DurableManager struct {
-	mu       sync.Mutex
-	opts     DurableOptions
-	handlers map[string]JobHandler
-	started  bool
-	closed   bool
-	cancel   context.CancelFunc
-	done     chan struct{}
-	wg       sync.WaitGroup
-	instance store.Instance
+	mu        sync.Mutex
+	opts      DurableOptions
+	handlers  map[string]JobHandler
+	started   bool
+	closed    bool
+	cancel    context.CancelFunc
+	done      chan struct{}
+	wg        sync.WaitGroup
+	instance  store.Instance
 	drainDone chan struct{}
-	drainErr error
+	drainErr  error
 }
 
 func NewDurable(o DurableOptions) (*DurableManager, error) {
