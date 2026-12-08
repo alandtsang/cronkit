@@ -16,6 +16,7 @@ func TestRetryHistoryAndConfigCAS(t *testing.T) {
 	ns := unique(t)
 	j := createJob(t, ctx, s, ns)
 	j.Retry.MaxAttempts = 2
+	j.Retry.InitialBackoff = 200 * time.Millisecond
 	j, err := s.UpdateJob(ctx, j, j.Version)
 	if err != nil { t.Fatal(err) }
 	instance := unique(t)
@@ -27,7 +28,7 @@ func TestRetryHistoryAndConfigCAS(t *testing.T) {
 	req := store.ClaimRequest{Namespace:ns, InstanceID:instance, Jobs:[]string{"job"}, TTL:10*time.Second}
 	c, err := s.Claim(ctx, req)
 	if err != nil { t.Fatal(err) }
-	delay := 200*time.Millisecond
+	delay := j.Retry.InitialBackoff
 	if err := s.Complete(ctx, store.Completion{Namespace:ns, TriggerID:tr.ID, ClaimToken:c.Token, State:store.Failed, RetryAfter:&delay}); err != nil { t.Fatal(err) }
 	pending, err := s.GetTrigger(ctx, ns, tr.ID)
 	if err != nil || pending.State != store.Pending { t.Fatal(pending,err) }
