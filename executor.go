@@ -47,7 +47,11 @@ func (m *Manager) execute(ctx context.Context, cancel context.CancelFunc, j *job
 	defer func() {
 		if p := recover(); !completed {
 			e.Status = "failed"
-			e.Error = fmt.Sprintf("handler did not return normally: %v", p)
+			if p != nil {
+				e.Error = fmt.Sprint(p)
+			} else {
+				e.Error = "handler did not return normally"
+			}
 		}
 		e.FinishedAt = time.Now().UTC()
 		m.mu.Lock()
