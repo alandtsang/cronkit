@@ -1,0 +1,25 @@
+name: Distributed integration
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.19.13'
+          cache: false
+      - run: docker compose -f integration/compose.yaml up -d --wait
+      - working-directory: integration
+        env:
+          CRONKIT_MYSQL_DSN: 'root:cronkit-test@tcp(127.0.0.1:13306)/cronkit?parseTime=true&loc=UTC'
+          CRONKIT_REDIS_ADDR: '127.0.0.1:16379'
+        run: go test -mod=mod -race -count=1 -v -timeout=5m ./...
+      - if: always()
+        run: docker compose -f integration/compose.yaml logs
+      - if: always()
+        run: docker compose -f integration/compose.yaml down -v
