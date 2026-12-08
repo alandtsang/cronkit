@@ -1,0 +1,132 @@
+package cronkit
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/alandtsang/cronkit/locker"
+	"github.com/alandtsang/cronkit/store"
+)
+
+type durableClaimLease struct {
+	m *DurableManager
+	c store.Claim
+}
+
+func (l durableClaimLease) Key() string   { return l.c.Trigger.ID }
+func (l durableClaimLease) Token() string { return l.c.Token }
+func (l durableClaimLease) Renew(ctx context.Context, ttl time.Duration) error {
+	_, err := l.m.opts.Store.RenewClaim(ctx, l.c.Trigger.Job.Namespace, l.Key(), l.Token(), ttl)
+	return err
+}
+func (l durableClaimLease) Release(context.Context) error { return nil }
+
+func durableLockKey(k store.JobKey) string {
+	h := sha256.Sum256([]byte(fmt.Sprintf("%d:%s%s", len(k.Namespace), k.Namespace, k.Name)))
+	return "durable:" + hex.EncodeToString(h[:])
+}
+
+func (m *DurableManager) executeClaim(parent context.Context, c store.Claim) {
+	ctx, cancel := context.WithCancel(parent)
+	defer cancel()
+	ttl := m.opts.LeaseTTL
+	stopClaim, claimResult := maintainLease(durableClaimLease{m, c}, ttl, cancel)
+	var jobLease locker.Lease
+	var stopJob func()
+	var jobResult <-chan error
+	result := store.Completion{Namespace: c.Trigger.Job.Namespace, TriggerID: c.Trigger.ID, ClaimToken: c.Token, State: store.Failed}
+	normal := false
+	defer func() {
+		if !normal {
+			p := recover()
+			result.State = store.Failed
+			result.Error = fmt.Sprintf("execution panic or abnormal exit: %v", p)
+			result.RetryAfter = nil
+		}
+		if stopJob != nil {
+			stopJob()
+			if err := <-jobResult; err != nil {
+				m.report(err)
+				result.State = store.ExecutionAborted
+				result.Error = "job lease lost"
+				result.RetryAfter = nil
+			}
+		}
+		stopClaim()
+		if err := <-claimResult; err != nil {
+			m.report(err)
+		} else {
+			op, finish := context.WithTimeout(context.Background(), ttl/3)
+			m.report(m.opts.Store.Complete(op, result))
+			finish()
+		}
+		if jobLease != nil {
+			op, finish := context.WithTimeout(context.Background(), ttl/3)
+			m.report(jobLease.Release(op))
+			finish()
+		}
+	}()
+	run := func() {
+		op, finish := context.WithTimeout(ctx, ttl/3)
+		j, err := m.opts.Store.GetJob(op, c.Trigger.Job)
+		finish()
+		if err != nil {
+			result.Error = err.Error()
+			return
+		}
+		handler := m.handlers[j.Key.Name]
+		if !j.Enabled || j.Version != c.Trigger.ConfigVersion || handler == nil {
+			result.State = store.Skipped
+			result.Error = "job disabled, changed or unavailable"
+			return
+		}
+		if j.Concurrency != store.Allow {
+			if j.Concurrency != store.Forbid {
+				result.Error = "unsupported durable concurrency policy"
+				return
+			}
+			op, finish := context.WithTimeout(ctx, ttl/3)
+			jobLease, err = m.opts.Locker.Acquire(op, durableLockKey(j.Key), locker.AcquireOptions{Owner: m.opts.InstanceID, TTL: ttl})
+			finish()
+			if err != nil {
+				result.Error = err.Error()
+				if errors.Is(err, locker.ErrHeld) {
+					result.State = store.Skipped
+				}
+				return
+			}
+			stopJob, jobResult = maintainLease(jobLease, ttl, cancel)
+		}
+		if j.Timeout > 0 {
+			var finish context.CancelFunc
+			ctx, finish = context.WithTimeout(ctx, j.Timeout)
+			defer finish()
+		}
+		if ctx.Err() == nil {
+			err = handler(ctx)
+		}
+		switch {
+		case errors.Is(ctx.Err(), context.DeadlineExceeded):
+			result.State = store.TimedOut
+			result.Error = ctx.Err().Error()
+		case ctx.Err() != nil:
+			result.State = store.ExecutionAborted
+			result.Error = ctx.Err().Error()
+		case err != nil:
+			result.Error = err.Error()
+			if c.Trigger.Attempt < j.Retry.MaxAttempts {
+				p := RetryPolicy{MaxAttempts: j.Retry.MaxAttempts, InitialBackoff: j.Retry.InitialBackoff, MaxBackoff: j.Retry.MaxBackoff, Exponential: j.Retry.Exponential, Jitter: j.Retry.Jitter}
+				delay := p.delay(c.Trigger.Attempt).Truncate(time.Microsecond)
+				result.RetryAfter = &delay
+			}
+		default:
+			result.State = store.Succeeded
+		}
+	}
+	run()
+	normal = true
+}
