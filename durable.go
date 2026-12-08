@@ -22,6 +22,8 @@ type DurableOptions struct {
 	PollInterval time.Duration
 	LeaseTTL     time.Duration
 	OnError      func(error)
+	// MisfireGrace bounds how late a scheduled instant may be enqueued.
+	MisfireGrace time.Duration
 }
 
 type DurableManager struct {
@@ -36,7 +38,7 @@ type DurableManager struct {
 }
 
 func NewDurable(o DurableOptions) (*DurableManager, error) {
-	if o.Store == nil || o.Locker == nil || len(o.Namespace) == 0 || len(o.Namespace) > 128 || len(o.InstanceID) == 0 || len(o.InstanceID) > 128 || o.Workers < 0 || o.Workers > 1000 || o.PollInterval < 0 || o.LeaseTTL < 0 {
+	if o.Store == nil || o.Locker == nil || len(o.Namespace) == 0 || len(o.Namespace) > 128 || len(o.InstanceID) == 0 || len(o.InstanceID) > 128 || o.Workers < 0 || o.Workers > 1000 || o.PollInterval < 0 || o.LeaseTTL < 0 || o.MisfireGrace < 0 {
 		return nil, store.ErrInvalid
 	}
 	if o.Workers == 0 {
@@ -44,6 +46,9 @@ func NewDurable(o DurableOptions) (*DurableManager, error) {
 	}
 	if o.PollInterval == 0 {
 		o.PollInterval = time.Second
+	}
+	if o.MisfireGrace == 0 {
+		o.MisfireGrace = 5 * time.Second
 	}
 	if o.LeaseTTL == 0 {
 		o.LeaseTTL = 30 * time.Second
@@ -79,6 +84,9 @@ func (m *DurableManager) Register(ctx context.Context, d JobDefinition) error {
 	default:
 		// Distributed Queue requires a separate contention admission policy.
 		return store.ErrInvalid
+	}
+	if _, err := parseDurableSchedule(store.JobConfig{Schedule: d.Schedule, Timezone: d.Timezone}); err != nil {
+		return err
 	}
 	if _, err := m.opts.Store.CreateJob(ctx, store.JobConfig{
 		Key: store.JobKey{Namespace: m.opts.Namespace, Name: d.Name}, Schedule: d.Schedule, Timezone: d.Timezone, Enabled: d.Enabled, Timeout: d.Timeout, Concurrency: policy,
@@ -128,12 +136,18 @@ func (m *DurableManager) Start(ctx context.Context) error {
 	for name := range m.handlers {
 		names = append(names, name)
 	}
+	schedules, err := m.loadSchedules(ctx, names, time.Now())
+	if err != nil {
+		return err
+	}
 	if err := m.opts.Store.RegisterInstance(ctx, store.Instance{Namespace: m.opts.Namespace, ID: m.opts.InstanceID, State: store.Online, Jobs: names}); err != nil {
 		return err
 	}
 	run, cancel := context.WithCancel(context.Background())
 	m.cancel = cancel
 	m.started = true
+	m.wg.Add(1)
+	go m.scheduleLoop(run, schedules)
 	for i := 0; i < m.opts.Workers; i++ {
 		m.wg.Add(1)
 		go m.worker(run, names)
