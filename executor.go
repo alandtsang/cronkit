@@ -34,7 +34,7 @@ func (m *Manager) admitLocked(j *job,e Execution) error {
 		return ErrBusy
 	}
 	m.launchLocked(j,e)
-	return e.ID,nil
+	return nil
 }
 
 func (m *Manager) launchLocked(j *job,e Execution) {
