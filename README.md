@@ -2,7 +2,7 @@
 
 An embeddable cron job management toolkit for Go, powered by [robfig/cron/v3](https://github.com/robfig/cron).
 
-**v0.1.0:** local scheduling and execution SDK. Durable distributed scheduling and Web UI are planned, not implemented.
+**v0.2.0 release candidate (main):** local SDK plus durable MySQL scheduling and MySQL/Redis leases. HTTP API and Web UI remain planned.
 
 ## Install
 
@@ -55,13 +55,17 @@ func main() {
 
 See [SDK usage and limitations](docs/10-sdk-usage.md) and [basic example](examples/basic/main.go) and [advanced example](examples/advanced/main.go).
 
+## Distributed mode
+
+See the [distributed quick start and operational limitations](docs/27-distributed-usage.md). The durable manager supports persisted configuration, asynchronous manual requests, scheduled deduplication, execution history, instance heartbeats and expired claim recovery. It is not an exactly-once execution system.
+
 ## Roadmap
 
-- v0.2: durable MySQL store/queue, MySQL and Redis lockers, distributed deduplication and recovery.
+- v0.2: durable MySQL store/queue, MySQL and Redis lockers, distributed deduplication and recovery (implemented on main; release acceptance pending).
 - v0.3: HTTP API, Web UI, authentication hooks, metrics adapters and audit.
 - v1.0: stable contracts and production fault testing.
 
-The [architecture](docs/02-system-architecture.md), [SDK design](docs/03-sdk-interface-design.md), [database design](docs/04-database-design.md), [distributed design](docs/05-distributed-design.md) and [API design](docs/07-http-api-design.md) describe future targets, not current API guarantees.
+The [architecture](docs/02-system-architecture.md), [SDK design](docs/03-sdk-interface-design.md), [database design](docs/04-database-design.md), [distributed design](docs/05-distributed-design.md) and [API design](docs/07-http-api-design.md) include future targets, not current API guarantees. The distributed usage guide describes the implemented API.
 
 ## License
 

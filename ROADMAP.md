@@ -5,7 +5,7 @@ Milestones describe intended capabilities, not completed work.
 ## v0.1 — embeddable core
 
 - [x] Define local `JobDefinition`, `JobInfo`, and sentinel errors
-- [ ] Persisted `JobConfig` and `JobKey` (deferred to v0.2)
+- [x] Persisted `JobConfig` and `JobKey` (implemented in v0.2)
 - [x] Implement Manager start/shutdown and registry
 - [x] Wrap robfig/cron/v3 and expose next run time
 - [ ] Standalone schedule preview (deferred)
@@ -17,15 +17,18 @@ Milestones describe intended capabilities, not completed work.
 
 ## v0.2 — distributed persistence
 
-- [ ] Define and implement atomic Store queue contracts
-- [ ] Add migrations, MySQL Store, config revisions, durable history
-- [ ] Add MySQL lease locker and Redis lease locker
-- [ ] Add scheduled-trigger deduplication and workers claiming via leases
-- [ ] Add cluster configuration reconciliation and instance heartbeats
-- [ ] Add crash recovery and explicit uncertain execution outcomes
-- [ ] Add containerized MySQL / Redis integration and fault tests
+- [x] Define and implement atomic Store queue contracts
+- [x] Add migrations, MySQL Store, config revisions, durable history
+- [x] Add MySQL lease locker and Redis lease locker
+- [x] Add scheduled-trigger deduplication and workers claiming via leases
+- [x] Add cluster configuration reconciliation and instance heartbeats
+- [x] Add crash recovery and explicit uncertain execution outcomes
+- [x] Add containerized MySQL / Redis integration and fault tests
 
-**Exit:** competing instances cannot create duplicate persisted scheduled triggers; required locks are fail-closed; stale workers cannot complete a claimed request.
+**Target exit (acceptance pending):** competing instances cannot create duplicate persisted scheduled triggers; required locks are fail-closed; stale workers cannot complete a claimed request.
+
+
+Remaining verification: real deadlock replay, actual cron boundary, network partition and failover. See docs/27-distributed-usage.md.
 
 ## v0.3 — management surface
 
