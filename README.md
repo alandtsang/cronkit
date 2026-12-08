@@ -2,12 +2,12 @@
 
 An embeddable cron job management toolkit for Go, powered by [robfig/cron/v3](https://github.com/robfig/cron).
 
-**v0.2.0 release candidate (main):** local SDK plus durable MySQL scheduling and MySQL/Redis leases. HTTP API and Web UI remain planned.
+**v0.2.0:** local SDK plus durable MySQL scheduling and MySQL/Redis leases. HTTP API and Web UI remain planned.
 
 ## Install
 
 ```sh
-go get github.com/alandtsang/cronkit@v0.1.0
+go get github.com/alandtsang/cronkit@v0.2.0
 ```
 
 Minimum target: Go 1.19. CI tests Go 1.19.13 and stable. Go 1.19 is no longer security-maintained; prefer a supported version in production.
@@ -61,7 +61,7 @@ See the [distributed quick start and operational limitations](docs/27-distribute
 
 ## Roadmap
 
-- v0.2: durable MySQL store/queue, MySQL and Redis lockers, distributed deduplication and recovery (implemented on main; release acceptance pending).
+- v0.2: durable MySQL store/queue, MySQL and Redis lockers, distributed deduplication and recovery (implemented in v0.2.0).
 - v0.3: HTTP API, Web UI, authentication hooks, metrics adapters and audit.
 - v1.0: stable contracts and production fault testing.
 

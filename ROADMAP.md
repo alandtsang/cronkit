@@ -25,10 +25,10 @@ Milestones describe intended capabilities, not completed work.
 - [x] Add crash recovery and explicit uncertain execution outcomes
 - [x] Add containerized MySQL / Redis integration and fault tests
 
-**Target exit (acceptance pending):** competing instances cannot create duplicate persisted scheduled triggers; required locks are fail-closed; stale workers cannot complete a claimed request.
+**Target exit:** competing instances cannot create duplicate persisted scheduled triggers; required locks are fail-closed; stale workers cannot complete a claimed request.
 
 
-Remaining verification: real deadlock replay, actual cron boundary, network partition and failover. See docs/27-distributed-usage.md.
+Release gate tests cover real deadlock replay and actual cron boundary; network partition and failover remain future verification. See docs/27-distributed-usage.md.
 
 ## v0.3 — management surface
 

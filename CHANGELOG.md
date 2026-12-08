@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased — v0.2.0 candidate
+## Unreleased
+
+## v0.2.0
 
 ### Added
 - DurableManager, MySQL 8 store and embedded migrations.
@@ -9,11 +11,12 @@
 - Scheduled deduplication, manual idempotency keys, retries and expired claim recovery.
 - Bounded deadlock retry for completion with an explicit driver classifier.
 - Background provider panic isolation and real-service integration tests.
+- Real InnoDB deadlock retry and minute-boundary scheduling acceptance tests.
 
 ### Limitations
 - No exactly-once handler execution; lost attempts are not automatically replayed.
 - Durable Queue/Replace concurrency, relative schedules, HTTP and Web UI are not implemented.
-- Shutdown is cooperative; real failover/network partition and deadlock replay are not certified.
+- Shutdown is cooperative; real failover/network partition and production reliability are not certified.
 - Go 1.19 compatibility target; use a supported Go version for production.
 
 ## v0.1.0
