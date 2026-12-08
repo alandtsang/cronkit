@@ -7,14 +7,14 @@ import (
 )
 
 var (
-	ErrNotFound     = errors.New("cronkit/store: not found")
-	ErrConflict     = errors.New("cronkit/store: conflict")
-	ErrInvalid      = errors.New("cronkit/store: invalid argument")
-	ErrClaimLost    = errors.New("cronkit/store: claim lost")
-	ErrNoWork       = errors.New("cronkit/store: no eligible work")
-	ErrUnavailable  = errors.New("cronkit/store: unavailable")
-	ErrJobDisabled  = errors.New("cronkit/store: job disabled")
-	ErrStaleConfig  = errors.New("cronkit/store: stale configuration")
+	ErrNotFound    = errors.New("cronkit/store: not found")
+	ErrConflict    = errors.New("cronkit/store: conflict")
+	ErrInvalid     = errors.New("cronkit/store: invalid argument")
+	ErrClaimLost   = errors.New("cronkit/store: claim lost")
+	ErrNoWork      = errors.New("cronkit/store: no eligible work")
+	ErrUnavailable = errors.New("cronkit/store: unavailable")
+	ErrJobDisabled = errors.New("cronkit/store: job disabled")
+	ErrStaleConfig = errors.New("cronkit/store: stale configuration")
 )
 
 // Store composes the durable capabilities required by distributed scheduling.
@@ -45,11 +45,11 @@ type ClaimRequest struct {
 }
 
 type Completion struct {
-	Namespace   string
-	TriggerID   string
-	ClaimToken  string
-	State       ExecutionState
-	Error       string
+	Namespace  string
+	TriggerID  string
+	ClaimToken string
+	State      ExecutionState
+	Error      string
 	// RetryAfter is nil for a terminal outcome. Otherwise the same logical
 	// trigger becomes pending with a new available time and no active claim.
 	RetryAfter *time.Duration
