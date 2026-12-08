@@ -72,3 +72,7 @@ Arbitrary remote code execution, DAG workflows, shell script uploading, a mandat
 ## License
 
 Apache-2.0; see [LICENSE](LICENSE).
+
+## Go compatibility
+
+Target minimum Go version: **1.19**. This is a design requirement, not a verified build guarantee yet. Go 1.19 is no longer security-maintained; use a supported Go release in production. Pin direct and transitive dependencies to versions compatible with the minimum.

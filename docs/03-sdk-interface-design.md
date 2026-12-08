@@ -100,3 +100,7 @@ The planned integration point is `manager.HTTPHandler(opts ...HTTPOption) http.H
 ## Package management
 
 Target Go module path: `github.com/alandtsang/cronkit`. Keep implementation under `internal/`, publish only stable extension interfaces and domain model types.
+
+## Minimum Go version
+
+Target Go 1.19. Generics and embed are available; use a provider-neutral Logger interface instead of log/slog. Avoid post-1.19 standard-library APIs and pin compatible dependencies. Actual compatibility requires compilation and tests of the implementation.

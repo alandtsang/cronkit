@@ -35,3 +35,7 @@ go test -tags=integration ./...
 ```
 
 No automated tests can pass until the implementation and corresponding CI workflow are actually added.
+
+## Go compatibility gate
+
+Once code exists, run build, vet, unit and race tests on Go 1.19.13 and a maintained Go release. Check optional providers and transitive module requirements independently. Do not mark compatibility verified before these checks pass.

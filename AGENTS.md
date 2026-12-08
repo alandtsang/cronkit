@@ -38,3 +38,10 @@ Do not create empty directories without tracking files; introduce implementation
 - Run `gofmt`, `go vet`, `go test`, and `go test -race` where practical.
 - Use conventional commits such as `feat:`, `fix:`, `docs:`, `test:`.
 - Prefer small reviewable PRs; preserve backward compatibility after v1.0.
+
+## Go version compatibility
+
+- Target `go 1.19` in the future go.mod; avoid APIs introduced later (including log/slog, errors.Join, context.WithCancelCause, newer ServeMux patterns and sync.OnceValue).
+- Use a small Logger interface with a standard log adapter; allow host adapters. Use compatible routing and cancellation patterns.
+- Verify all direct and transitive dependency Go requirements; isolate optional providers if needed. Do not silently raise the minimum version.
+- Once implementation exists, require build and tests on Go 1.19.13 and a maintained Go release in CI. Go 1.19 is a compatibility target, not a production security recommendation.
