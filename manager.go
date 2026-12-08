@@ -34,6 +34,11 @@ type Manager struct {
 	queueLimit int
 	queue []pendingExecution
 	retries map[uint64]*delayedRetry
+	middleware []Middleware
+	events chan Event
+	observerDone chan struct{}
+	dropped uint64
+	logger Logger
 }
 
 func New() *Manager { return NewWithStore(NewMemoryStore(1000)) }
@@ -69,6 +74,7 @@ func (m *Manager) Register(d JobDefinition) error {
 	}
 	j := &job{def: d, version: 1}
 	m.jobs[d.Name] = j
+	m.emitLocked(Event{Type:EventJobRegistered,JobName:d.Name,Version:j.version})
 	if d.Enabled {
 		m.schedule(j, s)
 	}
@@ -144,6 +150,7 @@ func (m *Manager) setEnabled(name string, enabled bool) error {
 	j.def.Enabled = enabled
 	j.version++
 	m.discardStaleLocked(j)
+	m.emitLocked(Event{Type:EventJobChanged,JobName:j.def.Name,Version:j.version})
 	if enabled {
 		m.schedule(j, s)
 	}
@@ -176,6 +183,7 @@ func (m *Manager) UpdateSchedule(name, spec, timezone string, expectedVersion ui
 	j.def = d
 	j.version++
 	m.discardStaleLocked(j)
+	m.emitLocked(Event{Type:EventJobChanged,JobName:j.def.Name,Version:j.version})
 	if d.Enabled {
 		m.schedule(j, s)
 	}
@@ -218,7 +226,7 @@ func (m *Manager) Shutdown(ctx context.Context) error {
 		m.queue = nil
 		for id := range m.retries { m.cancelRetryLocked(id, "manager shutdown") }
 		stopped := m.cron.Stop()
-		go func() { <-stopped.Done(); m.wg.Wait(); m.cancel(); close(m.done) }()
+		go func() { <-stopped.Done(); m.wg.Wait(); m.cancel(); if m.events != nil { close(m.events); <-m.observerDone }; close(m.done) }()
 	}
 	m.mu.Unlock()
 	select {

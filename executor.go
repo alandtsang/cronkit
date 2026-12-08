@@ -25,12 +25,13 @@ func (m *Manager) admitLocked(j *job,e Execution) error {
 		if j.def.Concurrency == Queue && len(m.queue)+len(m.retries) < m.queueLimit {
 			e.Status = "pending"
 			m.queue = append(m.queue, pendingExecution{job:j, version:j.version, execution:e})
+			m.emitLocked(Event{Type:EventExecutionPending,JobName:e.JobName,Execution:e})
 			return nil
 		}
 		e.Status = "skipped"
 		e.FinishedAt = time.Now().UTC()
 		e.Error = ErrBusy.Error()
-		m.store.Record(e)
+		m.recordLocked(e)
 		return ErrBusy
 	}
 	m.launchLocked(j,e)
@@ -41,6 +42,7 @@ func (m *Manager) launchLocked(j *job,e Execution) {
 	e.Status = "running"
 	e.StartedAt = time.Now().UTC()
 	m.active[e.ID] = e
+	m.emitLocked(Event{Type:EventExecutionStarted,JobName:e.JobName,Execution:e})
 	j.running++
 	d := j.def
 	m.wg.Add(1)
@@ -74,7 +76,7 @@ func (m *Manager) execute(ctx context.Context, cancel context.CancelFunc, j *job
 		delete(m.active, e.ID)
 		delete(m.cancels, e.ID)
 		j.running--
-		m.store.Record(e)
+		m.recordLocked(e)
 		m.dispatchLocked()
 		if retryable && e.Status == "failed" && ctx.Err() == nil && !m.closed && j.version == version && j.def.Enabled { m.scheduleRetryLocked(j,e,d.Retry) }
 	}()
@@ -97,7 +99,7 @@ func (m *Manager) execute(ctx context.Context, cancel context.CancelFunc, j *job
 		}()
 	}
 	var err error
-	if ctx.Err() != nil { err = ctx.Err() } else { err = d.Handler(ctx) }
+	if ctx.Err() != nil { err = ctx.Err() } else { err = m.invoke(ctx,d.Handler,e) }
 	completed = true
 	if err != nil && ctx.Err() == nil && d.Retry.MaxAttempts > e.Attempt { retryable = canRetry(d.Retry,err) }
 	switch {
