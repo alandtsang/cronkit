@@ -1,4 +1,4 @@
-# SDK usage (v0.1 candidate)
+# SDK usage (v0.1.0)
 
 Use New, NewWithStore, NewWithLocking or NewWithOptions. Register requires Enabled=true to run. Start enables admission; Shutdown permanently closes the manager. Its context bounds waiting, not the lifetime of an uncooperative handler.
 

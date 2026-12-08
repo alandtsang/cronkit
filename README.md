@@ -2,12 +2,12 @@
 
 An embeddable cron job management toolkit for Go, powered by [robfig/cron/v3](https://github.com/robfig/cron).
 
-**v0.1 release candidate:** local scheduling and execution SDK. Durable distributed scheduling and Web UI are planned, not implemented.
+**v0.1.0:** local scheduling and execution SDK. Durable distributed scheduling and Web UI are planned, not implemented.
 
 ## Install
 
 ```sh
-go get github.com/alandtsang/cronkit
+go get github.com/alandtsang/cronkit@v0.1.0
 ```
 
 Minimum target: Go 1.19. CI tests Go 1.19.13 and stable. Go 1.19 is no longer security-maintained; prefer a supported version in production.

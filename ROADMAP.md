@@ -4,12 +4,14 @@ Milestones describe intended capabilities, not completed work.
 
 ## v0.1 — embeddable core
 
-- [ ] Define `JobDefinition`, `JobConfig`, `JobKey`, and stable errors
-- [ ] Implement Manager start/shutdown and registry
-- [ ] Wrap robfig/cron/v3 and preview next run times
-- [ ] Support local trigger, pause/resume, schedule update
-- [ ] Implement Memory Store/Locker and execution state machine
-- [ ] Add baseline unit and race tests
+- [x] Define local `JobDefinition`, `JobInfo`, and sentinel errors
+- [ ] Persisted `JobConfig` and `JobKey` (deferred to v0.2)
+- [x] Implement Manager start/shutdown and registry
+- [x] Wrap robfig/cron/v3 and expose next run time
+- [ ] Standalone schedule preview (deferred)
+- [x] Support local trigger, pause/resume, schedule update
+- [x] Implement Memory Store/Locker and execution state machine
+- [x] Add baseline unit and race tests
 
 **Exit:** one Go process can register a handler, manage its schedule, trigger it manually, and query executions without panics or data races.
 
