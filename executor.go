@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"time"
+	"github.com/alandtsang/cronkit/locker"
 )
 
 func (m *Manager) triggerLocked(j *job, kind string) (uint64, error) {
@@ -28,31 +29,55 @@ func (m *Manager) triggerLocked(j *job, kind string) (uint64, error) {
 	j.running = true
 	d := j.def
 	m.wg.Add(1)
-	go m.execute(j, d, e)
+	ctx, cancel := context.WithCancel(m.ctx)
+	m.cancels[e.ID] = cancel
+	go m.execute(ctx, cancel, j, d, e)
 	return e.ID, nil
 }
 
-func (m *Manager) execute(j *job, d JobDefinition, e Execution) {
+func (m *Manager) execute(ctx context.Context, cancel context.CancelFunc, j *job, d JobDefinition, e Execution) {
 	defer m.wg.Done()
-	ctx := m.ctx
+	defer cancel()
+	completed := false
 	if d.Timeout > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, d.Timeout)
 		defer cancel()
 	}
 	defer func() {
-		if p := recover(); p != nil {
+		if p := recover(); !completed {
 			e.Status = "failed"
-			e.Error = fmt.Sprint(p)
+			e.Error = fmt.Sprintf("handler did not return normally: %v", p)
 		}
 		e.FinishedAt = time.Now().UTC()
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		delete(m.active, e.ID)
+		delete(m.cancels, e.ID)
 		j.running = false
 		m.store.Record(e)
 	}()
-	err := d.Handler(ctx)
+	if m.locking != nil {
+		lease, err := m.acquireLease(ctx, d.Name)
+		if err != nil {
+			e.Status = "failed"
+			if errors.Is(err, locker.ErrHeld) { e.Status = "skipped" } else if ctx.Err() != nil { e.Status = "cancelled" }
+			e.Error = err.Error()
+			completed = true
+			return
+		}
+		stop, lost := maintainLease(lease, m.locking.TTL, cancel)
+		defer func() {
+			stop()
+			if err := <-lost; err != nil { e.Status = "lost"; e.Error = err.Error() }
+			rctx, rcancel := context.WithTimeout(context.Background(), m.locking.TTL/3)
+			defer rcancel()
+			if err := lease.Release(rctx); err != nil { e.Status = "lost"; e.Error = err.Error() }
+		}()
+	}
+	var err error
+	if ctx.Err() != nil { err = ctx.Err() } else { err = d.Handler(ctx) }
+	completed = true
 	switch {
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		e.Status = "timeout"
