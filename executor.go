@@ -16,23 +16,33 @@ func (m *Manager) triggerLocked(j *job, kind string) (uint64, error) {
 		return 0, ErrPaused
 	}
 	m.nextID++
-	e := Execution{ID: m.nextID, JobName: j.def.Name, TriggerType: kind, StartedAt: time.Now().UTC()}
-	if j.running || len(m.active) >= m.limit {
+	e := Execution{ID: m.nextID, JobName: j.def.Name, TriggerType: kind, QueuedAt: time.Now().UTC()}
+	if (j.def.Concurrency != Allow && j.running > 0) || len(m.active) >= m.limit {
+		if j.def.Concurrency == Queue && len(m.queue) < m.queueLimit {
+			e.Status = "pending"
+			m.queue = append(m.queue, pendingExecution{job:j, version:j.version, execution:e})
+			return e.ID,nil
+		}
 		e.Status = "skipped"
 		e.FinishedAt = time.Now().UTC()
 		e.Error = ErrBusy.Error()
 		m.store.Record(e)
 		return e.ID, ErrBusy
 	}
+	m.launchLocked(j,e)
+	return e.ID,nil
+}
+
+func (m *Manager) launchLocked(j *job,e Execution) {
 	e.Status = "running"
+	e.StartedAt = time.Now().UTC()
 	m.active[e.ID] = e
-	j.running = true
+	j.running++
 	d := j.def
 	m.wg.Add(1)
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.cancels[e.ID] = cancel
 	go m.execute(ctx, cancel, j, d, e)
-	return e.ID, nil
 }
 
 func (m *Manager) execute(ctx context.Context, cancel context.CancelFunc, j *job, d JobDefinition, e Execution) {
@@ -58,10 +68,11 @@ func (m *Manager) execute(ctx context.Context, cancel context.CancelFunc, j *job
 		defer m.mu.Unlock()
 		delete(m.active, e.ID)
 		delete(m.cancels, e.ID)
-		j.running = false
+		j.running--
 		m.store.Record(e)
+		m.dispatchLocked()
 	}()
-	if m.locking != nil {
+	if m.locking != nil && d.Concurrency != Allow {
 		lease, err := m.acquireLease(ctx, d.Name)
 		if err != nil {
 			e.Status = "failed"

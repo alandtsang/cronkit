@@ -11,6 +11,9 @@ func parse(d JobDefinition) (cron.Schedule, error) {
 	if d.Name == "" || d.Handler == nil || d.Timeout < 0 {
 		return nil, errors.New("cronkit: invalid job definition")
 	}
+	if d.Concurrency != Forbid && d.Concurrency != Allow && d.Concurrency != Queue {
+		return nil, errors.New("cronkit: invalid concurrency policy")
+	}
 	spec := d.Schedule
 	if d.Timezone != "" {
 		if _, err := time.LoadLocation(d.Timezone); err != nil {

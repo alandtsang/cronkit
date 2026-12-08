@@ -16,6 +16,14 @@ var (
 	ErrClosed     = errors.New("cronkit: manager closed")
 )
 
+type ConcurrencyPolicy string
+
+const (
+	Forbid ConcurrencyPolicy = ""
+	Allow ConcurrencyPolicy = "allow"
+	Queue ConcurrencyPolicy = "queue"
+)
+
 type JobHandler func(context.Context) error
 
 type JobDefinition struct {
@@ -25,6 +33,7 @@ type JobDefinition struct {
 	Enabled  bool
 	Timeout  time.Duration
 	Handler  JobHandler
+	Concurrency ConcurrencyPolicy
 }
 
 type JobInfo struct {
@@ -34,6 +43,7 @@ type JobInfo struct {
 	Enabled  bool
 	Version  uint64
 	Next     time.Time
+	Concurrency ConcurrencyPolicy
 }
 
 type Execution struct {
@@ -41,6 +51,7 @@ type Execution struct {
 	JobName     string
 	TriggerType string
 	Status      string
+	QueuedAt time.Time
 	StartedAt   time.Time
 	FinishedAt  time.Time
 	Error       string
