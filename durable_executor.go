@@ -40,7 +40,10 @@ func (m *DurableManager) executeClaim(parent context.Context, c store.Claim) {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	ttl := m.opts.LeaseTTL
-	stopClaim, claimResult := maintainLease(durableClaimLease{m, c}, ttl, cancel)
+	finalCtx, cancelFinal := context.WithCancel(context.Background())
+	defer cancelFinal()
+	loseLease := func() { cancel(); cancelFinal() }
+	stopClaim, claimResult := maintainLease(durableClaimLease{m, c}, ttl, loseLease)
 	var jobLease locker.Lease
 	var stopJob func()
 	var jobResult <-chan error
@@ -53,23 +56,25 @@ func (m *DurableManager) executeClaim(parent context.Context, c store.Claim) {
 			result.Error = fmt.Sprintf("execution panic or abnormal exit: %v", p)
 			result.RetryAfter = nil
 		}
-		if stopJob != nil {
-			stopJob()
-			if err := <-jobResult; err != nil {
-				m.report(err)
-				result.State = store.ExecutionAborted
-				result.Error = "job lease lost"
-				result.RetryAfter = nil
-			}
+		// Keep both renewers alive until Complete returns. A successful
+		// Complete consumes the claim, so a concurrent renewal may see Lost.
+		var completeErr error
+		completed := false
+		if finalCtx.Err() == nil {
+			op, finish := context.WithTimeout(finalCtx, ttl/3)
+			result.Error = durableErrorText(result.Error)
+			completeErr = safeDurableCall(func() error { return m.opts.Store.Complete(op, result) })
+			finish()
+			completed = completeErr == nil
+			m.report(completeErr)
 		}
 		stopClaim()
-		if err := <-claimResult; err != nil {
+		if err := <-claimResult; err != nil && !(completed && errors.Is(err, store.ErrClaimLost)) {
 			m.report(err)
-		} else {
-			op, finish := context.WithTimeout(context.Background(), ttl/3)
-			result.Error = durableErrorText(result.Error)
-			m.report(safeDurableCall(func() error { return m.opts.Store.Complete(op, result) }))
-			finish()
+		}
+		if stopJob != nil {
+			stopJob()
+			m.report(<-jobResult)
 		}
 		if jobLease != nil {
 			op, finish := context.WithTimeout(context.Background(), ttl/3)
@@ -110,7 +115,7 @@ func (m *DurableManager) executeClaim(parent context.Context, c store.Claim) {
 				}
 				return
 			}
-			stopJob, jobResult = maintainLease(jobLease, ttl, cancel)
+			stopJob, jobResult = maintainLease(jobLease, ttl, loseLease)
 		}
 		op, finish = context.WithTimeout(ctx, ttl/3)
 		current, err := m.opts.Store.GetJob(op, c.Trigger.Job)
