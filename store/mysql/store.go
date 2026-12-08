@@ -12,7 +12,7 @@ import (
 
 // Store uses a caller-owned database pool. Run Migrate before using it.
 type Store struct {
-	db *sql.DB
+	db       *sql.DB
 	deadlock func(error) bool
 }
 
