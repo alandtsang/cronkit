@@ -12,45 +12,45 @@ import (
 	"github.com/alandtsang/cronkit/store"
 )
 
-type faultStore struct {
+type durableFaultStore struct {
 	store.Store
 	renewErr error
 	completeErr error
 	completions int32
 }
 
-func (f *faultStore) GetJob(_ context.Context,k store.JobKey)(store.JobConfig,error){
+func (f *durableFaultStore) GetJob(_ context.Context,k store.JobKey)(store.JobConfig,error){
 	return store.JobConfig{Key:k,Enabled:true,Version:1,Concurrency:store.Allow},nil
 }
-func (f *faultStore) RenewClaim(context.Context,string,string,string,time.Duration)(time.Time,error){
+func (f *durableFaultStore) RenewClaim(context.Context,string,string,string,time.Duration)(time.Time,error){
 	return time.Now().Add(time.Second),f.renewErr
 }
-func (f *faultStore) Complete(context.Context,store.Completion)error{
+func (f *durableFaultStore) Complete(context.Context,store.Completion)error{
 	atomic.AddInt32(&f.completions,1)
 	return f.completeErr
 }
 
-type faultLocker struct{}
-type faultLease struct{}
-func (faultLocker) Acquire(context.Context,string,locker.AcquireOptions)(locker.Lease,error){return faultLease{},nil}
-func (faultLease) Key()string{return "key"}
-func (faultLease) Token()string{return "token"}
-func (faultLease) Renew(context.Context,time.Duration)error{return locker.ErrLost}
-func (faultLease) Release(context.Context)error{return nil}
+type durableFaultLocker struct{}
+type durableFaultLease struct{}
+func (durableFaultLocker) Acquire(context.Context,string,locker.AcquireOptions)(locker.Lease,error){return durableFaultLease{},nil}
+func (durableFaultLease) Key()string{return "key"}
+func (durableFaultLease) Token()string{return "token"}
+func (durableFaultLease) Renew(context.Context,time.Duration)error{return locker.ErrLost}
+func (durableFaultLease) Release(context.Context)error{return nil}
 
-type forbidFaultStore struct{*faultStore}
-func (f forbidFaultStore) GetJob(ctx context.Context,k store.JobKey)(store.JobConfig,error){
-	j,err:=f.faultStore.GetJob(ctx,k);j.Concurrency=store.Forbid;return j,err
+type durableForbidFaultStore struct{*durableFaultStore}
+func (f durableForbidFaultStore) GetJob(ctx context.Context,k store.JobKey)(store.JobConfig,error){
+	j,err:=f.durableFaultStore.GetJob(ctx,k);j.Concurrency=store.Forbid;return j,err
 }
 
 func TestDurableLeaseLoss(t *testing.T){
 	for _,jobLoss:=range []bool{false,true}{
 		name:="claim";if jobLoss{name="job"}
 		t.Run(name,func(t *testing.T){
-			f:=&faultStore{}
+			f:=&durableFaultStore{}
 			var s store.Store=f
 			var l locker.Locker=memory.New()
-			if jobLoss {s=forbidFaultStore{f};l=faultLocker{}} else {f.renewErr=store.ErrClaimLost}
+			if jobLoss {s=durableForbidFaultStore{f};l=durableFaultLocker{}} else {f.renewErr=store.ErrClaimLost}
 			m,err:=NewDurable(DurableOptions{Store:s,Locker:l,Namespace:"ns",InstanceID:"worker",LeaseTTL:300*time.Millisecond})
 			if err!=nil{t.Fatal(err)}
 			cancelled:=false
@@ -64,7 +64,7 @@ func TestDurableLeaseLoss(t *testing.T){
 }
 
 func TestDurableAmbiguousCompletion(t *testing.T){
-	f:=&faultStore{completeErr:errors.New("connection lost after commit")}
+	f:=&durableFaultStore{completeErr:errors.New("connection lost after commit")}
 	m,err:=NewDurable(DurableOptions{Store:f,Locker:memory.New(),Namespace:"ns",InstanceID:"worker",LeaseTTL:time.Hour})
 	if err!=nil{t.Fatal(err)}
 	calls:=0
