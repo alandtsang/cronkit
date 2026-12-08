@@ -62,8 +62,8 @@ func (m *Manager) execute(ctx context.Context, cancel context.CancelFunc, j *job
 		defer cancel()
 	}
 	defer func() {
-		if p := recover(); !completed {
-			e.Status = "failed"
+		if p := recover(); p != nil || !completed {
+			if e.Status != "lost" { e.Status = "failed" }
 			if p != nil {
 				e.Error = fmt.Sprint(p)
 			} else {
@@ -84,7 +84,7 @@ func (m *Manager) execute(ctx context.Context, cancel context.CancelFunc, j *job
 		lease, err := m.acquireLease(ctx, d.Name)
 		if err != nil {
 			e.Status = "failed"
-			if errors.Is(err, locker.ErrHeld) { e.Status = "skipped" } else if ctx.Err() != nil { e.Status = "cancelled" }
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) { e.Status = "timeout" } else if ctx.Err() != nil { e.Status = "cancelled" } else if errors.Is(err, locker.ErrHeld) { e.Status = "skipped" }
 			e.Error = err.Error()
 			completed = true
 			return

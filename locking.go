@@ -41,11 +41,16 @@ func maintainLease(lease locker.Lease,ttl time.Duration,cancelHandler context.Ca
 	done:=make(chan struct{})
 	go func(){
 		defer close(done)
+		finished := false
+		defer func(){
+			if !finished { recover(); cancelHandler(); result <- locker.ErrLost }
+		}()
 		ticker:=time.NewTicker(ttl/3)
 		defer ticker.Stop()
 		for {
 			select {
 			case <-ctx.Done():
+				finished = true
 				result<-nil
 				return
 			case <-ticker.C:
@@ -54,6 +59,7 @@ func maintainLease(lease locker.Lease,ttl time.Duration,cancelHandler context.Ca
 				finish()
 				if err!=nil {
 					cancelHandler()
+					finished = true
 					result<-err
 					return
 				}
