@@ -1,6 +1,6 @@
 # 07 — HTTP API design
 
-> Proposed v1 REST surface; not implemented.
+> Original proposed v1 REST surface; not implemented. The [v0.3 implementation plan](30-v0.3-management-plan.md) supersedes conflicting details, including trigger response and deferred endpoints.
 
 Use standard `net/http` with a mountable handler. Host supplies authentication and authorization; default behavior must not expose management endpoints publicly.
 
@@ -41,7 +41,7 @@ Content-Type: application/json
 {"reason":"operator-request","allow_paused":false}
 ```
 
-Successful durable acceptance: `202 Accepted` with `trigger_id`, `execution_id` and `status: pending`. No promise that handler has run.
+Successful durable acceptance: `202 Accepted` with `trigger_id` and persisted trigger state (execution ID is assigned only on claim). No promise that handler has run.
 
 ## Status codes
 
