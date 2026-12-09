@@ -18,9 +18,9 @@ type Principal struct {
 type Operation string
 
 const (
-	ReadJobs Operation = "jobs.read"
+	ReadJobs       Operation = "jobs.read"
 	ReadExecutions Operation = "executions.read"
-	ReadInstances Operation = "instances.read"
+	ReadInstances  Operation = "instances.read"
 )
 
 // Authenticate must derive identity from trusted host authentication.
