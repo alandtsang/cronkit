@@ -21,11 +21,11 @@ func (m *DurableManager) UpdateJob(ctx context.Context, j store.JobConfig, expec
 		return store.JobConfig{}, store.ErrInvalid
 	}
 	if _, err := parseDurableSchedule(j); err != nil {
-		return store.JobConfig{}, err
+		return store.JobConfig{}, store.ErrInvalid
 	}
 	p := RetryPolicy{MaxAttempts: j.Retry.MaxAttempts, InitialBackoff: j.Retry.InitialBackoff, MaxBackoff: j.Retry.MaxBackoff, Exponential: j.Retry.Exponential, Jitter: j.Retry.Jitter}
 	if err := p.validate(); err != nil {
-		return store.JobConfig{}, err
+		return store.JobConfig{}, store.ErrInvalid
 	}
 	return m.opts.Store.UpdateJob(ctx, j, expected)
 }
