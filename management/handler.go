@@ -12,8 +12,10 @@ import (
 )
 
 type Options struct {
-	Authenticate Authenticate
-	Authorize    Authorize
+	Authenticate   Authenticate
+	Authorize      Authorize
+	Audit          AuditSink
+	VerifyMutation func(*http.Request, Principal) bool
 }
 
 type handler struct {
@@ -21,7 +23,7 @@ type handler struct {
 	opts    Options
 }
 
-// NewHandler returns a read-only management handler. Missing authentication
+// NewHandler returns a management handler. Missing authentication
 // denies every request. Mount with http.StripPrefix if using a base path.
 func NewHandler(backend Backend, opts Options) (http.Handler, error) {
 	if backend == nil {
@@ -58,6 +60,8 @@ func backendError(w http.ResponseWriter, err error) {
 		fail(w, 404, "not_found", "resource not found")
 	case errors.Is(err, store.ErrInvalid):
 		fail(w, 400, "invalid", "invalid request")
+	case errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrJobDisabled), errors.Is(err, store.ErrStaleConfig):
+		fail(w, 409, "conflict", "job state or version conflict")
 	case errors.Is(err, store.ErrUnavailable):
 		fail(w, 503, "unavailable", "backend unavailable")
 	default:
@@ -79,7 +83,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	const base = "/api/v1/jobs"
 	path := r.URL.EscapedPath()
-	if h.serveHistory(w, r, p, path) {
+	if h.serveMutation(w, r, p, path) || h.serveHistory(w, r, p, path) {
 		return
 	}
 	if path != base && !strings.HasPrefix(path, base+"/") {

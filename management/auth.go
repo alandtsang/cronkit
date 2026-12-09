@@ -21,6 +21,10 @@ const (
 	ReadJobs       Operation = "jobs.read"
 	ReadExecutions Operation = "executions.read"
 	ReadInstances  Operation = "instances.read"
+	UpdateJob      Operation = "jobs.update"
+	PauseJob       Operation = "jobs.pause"
+	ResumeJob      Operation = "jobs.resume"
+	TriggerJob     Operation = "jobs.trigger"
 )
 
 // Authenticate must derive identity from trusted host authentication.
@@ -30,5 +34,11 @@ type Authenticate func(*http.Request) (Principal, error)
 type Authorize func(*http.Request, Principal, Operation) bool
 
 func permits(p Principal, op Operation) bool {
+	switch op {
+	case UpdateJob:
+		return p.Role == Admin
+	case PauseJob, ResumeJob, TriggerJob:
+		return p.Role == Operator || p.Role == Admin
+	}
 	return (op == ReadJobs || op == ReadExecutions || op == ReadInstances) && (p.Role == Viewer || p.Role == Operator || p.Role == Admin)
 }
