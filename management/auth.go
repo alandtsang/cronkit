@@ -19,6 +19,7 @@ type Operation string
 
 const (
 	ReadJobs        Operation = "jobs.read"
+ ReadAudit Operation = "audit.read"
 	PreviewSchedule Operation = "schedules.preview"
 	ReadExecutions  Operation = "executions.read"
 	ReadInstances   Operation = "instances.read"
@@ -36,7 +37,7 @@ type Authorize func(*http.Request, Principal, Operation) bool
 
 func permits(p Principal, op Operation) bool {
 	switch op {
-	case UpdateJob:
+	case UpdateJob, ReadAudit:
 		return p.Role == Admin
 	case PauseJob, ResumeJob, TriggerJob:
 		return p.Role == Operator || p.Role == Admin
