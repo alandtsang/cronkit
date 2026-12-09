@@ -19,7 +19,7 @@ type Operation string
 
 const (
 	ReadJobs        Operation = "jobs.read"
- ReadAudit Operation = "audit.read"
+	ReadAudit       Operation = "audit.read"
 	PreviewSchedule Operation = "schedules.preview"
 	ReadExecutions  Operation = "executions.read"
 	ReadInstances   Operation = "instances.read"

@@ -15,7 +15,7 @@ type Options struct {
 	Authenticate   Authenticate
 	Authorize      Authorize
 	Audit          AuditSink
- AuditReader AuditReader
+	AuditReader    AuditReader
 	VerifyMutation func(*http.Request, Principal) bool
 }
 
@@ -84,7 +84,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	const base = "/api/v1/jobs"
 	path := r.URL.EscapedPath()
-	if h.serveAudit(w,r,p,path) || h.servePreview(w, r, p, path) || h.serveMutation(w, r, p, path) || h.serveHistory(w, r, p, path) {
+	if h.serveAudit(w, r, p, path) || h.servePreview(w, r, p, path) || h.serveMutation(w, r, p, path) || h.serveHistory(w, r, p, path) {
 		return
 	}
 	if path != base && !strings.HasPrefix(path, base+"/") {
