@@ -12,9 +12,9 @@ import (
 )
 
 type Options struct {
-	Authenticate Authenticate
-	Authorize    Authorize
-	Audit AuditSink
+	Authenticate   Authenticate
+	Authorize      Authorize
+	Audit          AuditSink
 	VerifyMutation func(*http.Request, Principal) bool
 }
 
