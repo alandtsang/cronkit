@@ -17,7 +17,11 @@ type Principal struct {
 
 type Operation string
 
-const ReadJobs Operation = "jobs.read"
+const (
+	ReadJobs Operation = "jobs.read"
+	ReadExecutions Operation = "executions.read"
+	ReadInstances Operation = "instances.read"
+)
 
 // Authenticate must derive identity from trusted host authentication.
 type Authenticate func(*http.Request) (Principal, error)
@@ -26,5 +30,5 @@ type Authenticate func(*http.Request) (Principal, error)
 type Authorize func(*http.Request, Principal, Operation) bool
 
 func permits(p Principal, op Operation) bool {
-	return op == ReadJobs && (p.Role == Viewer || p.Role == Operator || p.Role == Admin)
+	return (op == ReadJobs || op == ReadExecutions || op == ReadInstances) && (p.Role == Viewer || p.Role == Operator || p.Role == Admin)
 }
