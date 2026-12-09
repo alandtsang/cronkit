@@ -19,6 +19,7 @@ type Operation string
 
 const (
 	ReadJobs       Operation = "jobs.read"
+	PreviewSchedule Operation = "schedules.preview"
 	ReadExecutions Operation = "executions.read"
 	ReadInstances  Operation = "instances.read"
 	UpdateJob      Operation = "jobs.update"
@@ -40,5 +41,5 @@ func permits(p Principal, op Operation) bool {
 	case PauseJob, ResumeJob, TriggerJob:
 		return p.Role == Operator || p.Role == Admin
 	}
-	return (op == ReadJobs || op == ReadExecutions || op == ReadInstances) && (p.Role == Viewer || p.Role == Operator || p.Role == Admin)
+	return (op == ReadJobs || op == ReadExecutions || op == ReadInstances || op == PreviewSchedule) && (p.Role == Viewer || p.Role == Operator || p.Role == Admin)
 }
