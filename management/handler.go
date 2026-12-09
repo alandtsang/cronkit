@@ -55,7 +55,7 @@ func fail(w http.ResponseWriter, status int, code, message string) {
 func backendError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		fail(w, 404, "not_found", "job not found")
+		fail(w, 404, "not_found", "resource not found")
 	case errors.Is(err, store.ErrInvalid):
 		fail(w, 400, "invalid", "invalid request")
 	case errors.Is(err, store.ErrUnavailable):
@@ -79,6 +79,9 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	const base = "/api/v1/jobs"
 	path := r.URL.EscapedPath()
+	if h.serveHistory(w, r, p, path) {
+		return
+	}
 	if path != base && !strings.HasPrefix(path, base+"/") {
 		fail(w, 404, "not_found", "route not found")
 		return

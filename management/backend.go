@@ -15,6 +15,19 @@ type Backend interface {
 	GetJob(context.Context, string) (store.JobConfig, error)
 }
 
+// HistoryBackend and InstanceBackend are optional read capabilities.
+type HistoryBackend interface {
+	ListExecutions(context.Context, store.ExecutionQuery) (store.ExecutionPage, error)
+	GetExecution(context.Context, string) (store.Execution, error)
+}
+
+type InstanceBackend interface {
+	ListInstances(context.Context) ([]cronkit.InstanceInfo, error)
+}
+
+var _ HistoryBackend = (*cronkit.DurableManager)(nil)
+var _ InstanceBackend = (*cronkit.DurableManager)(nil)
+
 // DurableBackend adapts a durable manager without exposing its store.
 func DurableBackend(m *cronkit.DurableManager) (Backend, error) {
 	if m == nil {
