@@ -1,6 +1,6 @@
-# Distributed SDK (v0.2 candidate)
+# Distributed SDK (v0.2)
 
-Use Go 1.19 or newer, preferably a supported Go release, MySQL 8.0.16+ and optionally Redis. Until the release tag exists, use the candidate branch or main commit. After publication use go get github.com/alandtsang/cronkit@v0.2.0.
+Use Go 1.19 or newer, preferably a supported Go release, MySQL 8.0.16+ and optionally Redis. Install the published version with go get github.com/alandtsang/cronkit@v0.2.0.
 
 The application owns the database pool and Redis client. Install a compatible MySQL driver (integration uses github.com/go-sql-driver/mysql v1.7.1) and optionally go-redis/v9 v9.5.1. Use a DSN with parseTime=true&loc=UTC. Run migrations before starting workers. Each process needs a unique instance ID; all cooperating processes use the same namespace and consistent handlers, clocks and timezone data.
 
@@ -92,4 +92,4 @@ Use idempotent handlers and downstream fencing where appropriate. MySQL fencing 
 
 ## Acceptance
 
-Run root go vet, go test -race, go build and the integration workflow on disposable MySQL/Redis. Verify Go 1.19.13 and stable CI before tagging. Existing tests cover real lease renewal, client close, abandoned subprocess claim, CAS, deduplication and stale tokens. Real MySQL deadlock replay, actual scheduled boundary, network partition/failover and complete shutdown fault coverage remain release limitations. Do not claim production certification.
+Run root go vet, go test -race, go build and the integration workflow on disposable MySQL/Redis. Verify Go 1.19.13 and stable CI before tagging. Existing tests cover real lease renewal, client close, abandoned subprocess claim, CAS, deduplication and stale tokens. Additional release gate tests cover real MySQL deadlock replay and an actual scheduled boundary (see 28-release-gate.md). Network partition/failover and complete shutdown fault coverage remain release limitations. Do not claim production certification.
