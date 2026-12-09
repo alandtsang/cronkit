@@ -5,13 +5,13 @@ import "net/http"
 type Role string
 
 const (
-	Viewer Role = "viewer"
+	Viewer   Role = "viewer"
 	Operator Role = "operator"
-	Admin Role = "admin"
+	Admin    Role = "admin"
 )
 
 type Principal struct {
-	ID string
+	ID   string
 	Role Role
 }
 

@@ -13,8 +13,8 @@ import (
 
 type fakeBackend struct {
 	calls int
-	err error
-	name string
+	err   error
+	name  string
 }
 
 func (b *fakeBackend) ListJobs(context.Context) ([]store.JobConfig, error) {
@@ -37,10 +37,10 @@ func auth(role Role) Authenticate {
 func TestReadJobs(t *testing.T) {
 	for _, tc := range []struct {
 		name, method, path string
-		opts Options
-		err error
-		status, calls int
-		body string
+		opts               Options
+		err                error
+		status, calls      int
+		body               string
 	}{
 		{"default deny", "GET", "/api/v1/jobs", Options{}, nil, 401, 0, "unauthenticated"},
 		{"unknown role", "GET", "/api/v1/jobs", Options{Authenticate: auth("unknown")}, nil, 403, 0, "forbidden"},
@@ -58,28 +58,40 @@ func TestReadJobs(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			b := &fakeBackend{err: tc.err}
 			h, err := NewHandler(b, tc.opts)
-			if err != nil { t.Fatal(err) }
+			if err != nil {
+				t.Fatal(err)
+			}
 			w := httptest.NewRecorder()
 			h.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
 			if w.Code != tc.status || b.calls != tc.calls || !strings.Contains(w.Body.String(), tc.body) || strings.Contains(w.Body.String(), "secret DSN") || w.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("status=%d calls=%d body=%s", w.Code, b.calls, w.Body.String())
 			}
-			if tc.name == "operator detail" && b.name != "a b" { t.Fatal(b.name) }
+			if tc.name == "operator detail" && b.name != "a b" {
+				t.Fatal(b.name)
+			}
 		})
 	}
 }
 
 func TestMount(t *testing.T) {
 	h, err := NewHandler(&fakeBackend{}, Options{Authenticate: auth(Viewer)})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	mux := http.NewServeMux()
 	mux.Handle("/cron/", http.StripPrefix("/cron", h))
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, httptest.NewRequest("GET", "/cron/api/v1/jobs", nil))
-	if w.Code != 200 { t.Fatal(w.Code, w.Body.String()) }
+	if w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
 }
 
 func TestNilBackend(t *testing.T) {
-	if _, err := NewHandler(nil, Options{}); err == nil { t.Fatal("expected error") }
-	if _, err := DurableBackend(nil); err == nil { t.Fatal("expected error") }
+	if _, err := NewHandler(nil, Options{}); err == nil {
+		t.Fatal("expected error")
+	}
+	if _, err := DurableBackend(nil); err == nil {
+		t.Fatal("expected error")
+	}
 }

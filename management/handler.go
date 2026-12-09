@@ -13,12 +13,12 @@ import (
 
 type Options struct {
 	Authenticate Authenticate
-	Authorize Authorize
+	Authorize    Authorize
 }
 
 type handler struct {
 	backend Backend
-	opts Options
+	opts    Options
 }
 
 // NewHandler returns a read-only management handler. Missing authentication
@@ -31,7 +31,7 @@ func NewHandler(backend Backend, opts Options) (http.Handler, error) {
 }
 
 type apiError struct {
-	Code string `json:"code"`
+	Code    string `json:"code"`
 	Message string `json:"message"`
 }
 
@@ -47,7 +47,9 @@ func writeJSON(w http.ResponseWriter, status int, v interface{}) {
 }
 
 func fail(w http.ResponseWriter, status int, code, message string) {
-	writeJSON(w, status, struct { Error apiError `json:"error"` }{apiError{code, message}})
+	writeJSON(w, status, struct {
+		Error apiError `json:"error"`
+	}{apiError{code, message}})
 }
 
 func backendError(w http.ResponseWriter, err error) {
@@ -113,7 +115,9 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, j := range jobs {
 			out = append(out, toJob(j))
 		}
-		writeJSON(w, 200, struct { Items []jobDTO `json:"items"` }{out})
+		writeJSON(w, 200, struct {
+			Items []jobDTO `json:"items"`
+		}{out})
 		return
 	}
 	j, err := h.backend.GetJob(r.Context(), name)
