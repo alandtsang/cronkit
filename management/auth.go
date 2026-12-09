@@ -18,14 +18,14 @@ type Principal struct {
 type Operation string
 
 const (
-	ReadJobs       Operation = "jobs.read"
+	ReadJobs        Operation = "jobs.read"
 	PreviewSchedule Operation = "schedules.preview"
-	ReadExecutions Operation = "executions.read"
-	ReadInstances  Operation = "instances.read"
-	UpdateJob      Operation = "jobs.update"
-	PauseJob       Operation = "jobs.pause"
-	ResumeJob      Operation = "jobs.resume"
-	TriggerJob     Operation = "jobs.trigger"
+	ReadExecutions  Operation = "executions.read"
+	ReadInstances   Operation = "instances.read"
+	UpdateJob       Operation = "jobs.update"
+	PauseJob        Operation = "jobs.pause"
+	ResumeJob       Operation = "jobs.resume"
+	TriggerJob      Operation = "jobs.trigger"
 )
 
 // Authenticate must derive identity from trusted host authentication.
