@@ -8,7 +8,7 @@ Milestones describe intended capabilities, not completed work.
 - [x] Persisted `JobConfig` and `JobKey` (implemented in v0.2)
 - [x] Implement Manager start/shutdown and registry
 - [x] Wrap robfig/cron/v3 and expose next run time
-- [ ] Standalone schedule preview (deferred)
+- [x] Standalone schedule preview (implemented in v0.3)
 - [x] Support local trigger, pause/resume, schedule update
 - [x] Implement Memory Store/Locker and execution state machine
 - [x] Add baseline unit and race tests
@@ -32,11 +32,12 @@ Release gate tests cover real deadlock replay and actual cron boundary; network 
 
 ## v0.3 — management surface
 
-- [ ] Implement versioned HTTP API and OpenAPI description
-- [ ] Embed React management UI, support configurable base path
-- [ ] Add user-provided auth/authz hooks and audit trail
-- [ ] Add Prometheus metrics, structured logs, tracing hooks
-- [ ] Add configuration and operations docs
+- [x] Implement versioned HTTP API and initial OpenAPI description
+- [x] Embed React management UI, support configurable base path
+- [x] Add user-provided auth/authz hooks and audit trail
+- [x] Add sampled Prometheus-compatible gauges
+- [ ] Structured logging and tracing integration (deferred)
+- [x] Add configuration and operations docs
 
 **Exit:** authenticated operators can inspect, trigger, pause/resume and update jobs, view history and instances.
 
