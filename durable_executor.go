@@ -42,7 +42,9 @@ func (m *DurableManager) executeClaim(parent context.Context, c store.Claim) {
 	ttl := m.opts.LeaseTTL
 	finalCtx, cancelFinal := context.WithCancel(context.Background())
 	defer cancelFinal()
-	loseLease := func() { cancel(); cancelFinal() }
+	// Disable completion before waking the handler: it may return immediately
+	// on cancellation and enter the finalizer on another goroutine.
+	loseLease := func() { cancelFinal(); cancel() }
 	stopClaim, claimResult := maintainLease(durableClaimLease{m, c}, ttl, loseLease)
 	var jobLease locker.Lease
 	var stopJob func()
