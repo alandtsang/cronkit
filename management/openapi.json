@@ -626,6 +626,44 @@
           }
         }
       }
+    },
+    "/dashboard": {
+      "get": {
+        "summary": "Read dashboard",
+        "responses": {
+          "200": {
+            "description": "Namespace-wide bounded sample"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "503": {
+            "description": "Backend unavailable"
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "summary": "Read metrics",
+        "responses": {
+          "200": {
+            "description": "Namespace-wide bounded sample"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Forbidden"
+          },
+          "503": {
+            "description": "Backend unavailable"
+          }
+        }
+      }
     }
   }
 }
