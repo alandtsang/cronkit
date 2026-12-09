@@ -84,7 +84,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	const base = "/api/v1/jobs"
 	path := r.URL.EscapedPath()
-	if h.serveDashboard(w,r,p,path) || h.serveAudit(w, r, p, path) || h.servePreview(w, r, p, path) || h.serveMutation(w, r, p, path) || h.serveHistory(w, r, p, path) {
+	if h.serveDashboard(w, r, p, path) || h.serveAudit(w, r, p, path) || h.servePreview(w, r, p, path) || h.serveMutation(w, r, p, path) || h.serveHistory(w, r, p, path) {
 		return
 	}
 	if path != base && !strings.HasPrefix(path, base+"/") {
