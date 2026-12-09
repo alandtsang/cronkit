@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## v0.3.0
+
+### Added
+- Versioned management HTTP API for DurableManager, host authentication and RBAC.
+- CAS configuration editing, pause/resume, idempotent manual trigger and nominal schedule preview.
+- Execution history/detail, instance health, MySQL audit persistence and cursor pagination.
+- Seven-day sampled dashboard and Prometheus-compatible gauges.
+- Embedded React/TypeScript Web UI with configurable mount prefix and no Node.js runtime requirement.
+- Frontend bundle consistency CI and HTTP/MySQL acceptance tests.
+
+### Fixed
+- Cancel completion context before waking handlers on lease loss to prevent stale finalization.
+
+### Limitations
+- Management supports DurableManager, not local Manager. Host owns authentication, TLS and CSRF verification; custom browser CSRF header integration is not supplied.
+- Audit and mutation are separate transactions; ambiguous outcomes require reconciliation. Dashboard samples at most 1000 attempts.
+- No running execution cancellation, replay, reset, role-aware menu or automatic polling in the Web UI. OpenAPI is an initial route description, not a complete schema.
+- Browser and real host security verification remain deployment responsibilities. No exactly-once guarantee.
+
 ## v0.2.0
 
 ### Added

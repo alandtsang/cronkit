@@ -2,12 +2,12 @@
 
 An embeddable cron job management toolkit for Go, powered by [robfig/cron/v3](https://github.com/robfig/cron).
 
-**v0.2.0:** local SDK plus durable MySQL scheduling and MySQL/Redis leases. HTTP API and Web UI remain planned.
+**v0.3.0:** local SDK, durable MySQL scheduling, MySQL/Redis leases, authenticated HTTP management API and embedded Web UI.
 
 ## Install
 
 ```sh
-go get github.com/alandtsang/cronkit@v0.2.0
+go get github.com/alandtsang/cronkit@v0.3.0
 ```
 
 Minimum target: Go 1.19. CI tests Go 1.19.13 and stable. Go 1.19 is no longer security-maintained; prefer a supported version in production.
@@ -59,10 +59,14 @@ See [SDK usage and limitations](docs/10-sdk-usage.md) and [basic example](exampl
 
 See the [distributed quick start and operational limitations](docs/27-distributed-usage.md). The durable manager supports persisted configuration, asynchronous manual requests, scheduled deduplication, execution history, instance heartbeats and expired claim recovery. It is not an exactly-once execution system.
 
+## Management API and Web UI
+
+Mount `management.NewWebHandler` on a host HTTP server to inspect durable jobs, edit schedules, pause/resume, trigger, view execution history, instances and audit logs. The compiled frontend is embedded in Go; consumers need no Node.js. Authentication is host-provided and defaults to deny; mutations require audit and host verification. See the [management quick start](docs/41-management-usage.md) and [OpenAPI description](management/openapi.json).
+
 ## Roadmap
 
 - v0.2: durable MySQL store/queue, MySQL and Redis lockers, distributed deduplication and recovery (implemented in v0.2.0).
-- v0.3: HTTP API, Web UI, authentication hooks, metrics adapters and audit.
+- v0.3: HTTP API, Web UI, authentication hooks, sampled metrics and audit (implemented; see limitations).
 - v1.0: stable contracts and production fault testing.
 
 The [architecture](docs/02-system-architecture.md), [SDK design](docs/03-sdk-interface-design.md), [database design](docs/04-database-design.md), [distributed design](docs/05-distributed-design.md) and [API design](docs/07-http-api-design.md) include future targets, not current API guarantees. The distributed usage guide describes the implemented API.
