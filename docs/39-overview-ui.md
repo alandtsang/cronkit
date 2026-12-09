@@ -1,0 +1,3 @@
+# Overview and history UI
+
+Dashboard, execution history/detail, instances and audit pages use existing authenticated APIs. Dashboard labels sampled attempts, UTC calendar days, null success rate and incomplete samples. Execution history supports exact job/trigger filters and opaque cursor next/previous navigation; audit supports cursor navigation, Admin authorization enforced by server. Instance status prioritizes offline. No polling, new chart dependency, client-side role discovery, raw execution errors or audit filtering. Previous pages are re-queried, not a stable snapshot. All requests use relative URLs and abort on navigation. Existing dist is from PR38: npm ci and npm run build must regenerate it before merge. Browser and build verification pending.
