@@ -25,3 +25,6 @@ G01 requirements identified, formal evidence incomplete; G02 diagnostic assessme
 
 ## D1 closeout update (2026-12-15)
 See [D1 acceptance report](d1-acceptance-report.md). Run 49526465545 completed all 18 matched runs and all eight numeric targets. Three archives independently CRC checked; 18 correctness files verified. D1 performance and correctness PASS; resource samples analyzed, independent heartbeat/writer latency remains open. No full replay requested. Joint merge and release remain NO-GO pending outstanding agreed gates and owner approval.
+
+## CLR-2 verified evidence / DC04 sign-off
+Head 11b2bc1, provider workflow 49535399717 and integration 49535400339 passed; seven regular checks passed. Six provider offset checks (0/0,-120/0,-120/-120,-120/180,180/180,-120/-120), ten expired claim races, scheduled slot replay passed. Matched A D D A 1600 tasks, 7200 operation samples, no operation errors. Median of two per-run P99 ms B/D: heartbeat 43.732/20.761, claim 44.431/21.522, complete 15.137/11.507, renew 9.048/10.348, enqueue 7.719/9.171, empty recovery 1.122/1.782. DC04 PASS for bounded diagnostic scope; not production SLA, only two repetitions, prefill enqueue, overlap not measured, TTL 60s. No full D1 replay. Joint merge and release remain NO-GO.
