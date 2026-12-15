@@ -212,3 +212,63 @@ func TestInvariantPauseDedupPrecedence(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestInvariantRetryBackoff(t *testing.T) {
+	db, s := database(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	j := createJob(t, ctx, s, unique(t))
+	j.Retry.MaxAttempts = 2
+	j.Retry.InitialBackoff = 2 * time.Second
+	j, err := s.UpdateJob(ctx, j, j.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := store.ClaimRequest{Namespace: j.Key.Namespace, InstanceID: unique(t), Jobs: []string{j.Key.Name}, TTL: time.Minute}
+	if err := s.RegisterInstance(ctx, store.Instance{Namespace: req.Namespace, ID: req.InstanceID, State: store.Online, Jobs: req.Jobs}); err != nil {
+		t.Fatal(err)
+	}
+	id := unique(t)
+	if _, err := s.Enqueue(ctx, store.Trigger{ID: id, Job: j.Key, Type: store.Manual, DedupKey: "m:" + id, ConfigVersion: j.Version}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.Claim(ctx, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delay := j.Retry.InitialBackoff
+	var before time.Time
+	if err := db.QueryRowContext(ctx, "SELECT UTC_TIMESTAMP(6)").Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Complete(ctx, store.Completion{Namespace: req.Namespace, TriggerID: id, ClaimToken: c.Token, State: store.Failed, RetryAfter: &delay}); err != nil {
+		t.Fatal(err)
+	}
+	tr, err := s.GetTrigger(ctx, req.Namespace, id)
+	if err != nil || tr.State != store.Pending || tr.AvailableAt.Before(before.Add(delay)) {
+		t.Fatal(tr, err)
+	}
+	if _, err := s.Claim(ctx, req); !errors.Is(err, store.ErrNoWork) {
+		t.Fatal("premature retry", err)
+	}
+	for {
+		next, err := s.Claim(ctx, req)
+		if err == nil {
+			if next.Trigger.ID != id || next.Trigger.Attempt != 2 || next.Token == c.Token {
+				t.Fatal(next)
+			}
+			if err := s.Complete(ctx, store.Completion{Namespace: req.Namespace, TriggerID: id, ClaimToken: next.Token, State: store.Succeeded}); err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+		if !errors.Is(err, store.ErrNoWork) {
+			t.Fatal(err)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
