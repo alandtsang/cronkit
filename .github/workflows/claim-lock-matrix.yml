@@ -5,7 +5,7 @@ on:
 jobs:
   matrix:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,7 +19,7 @@ jobs:
       - run: bash scripts/claim-lock-matrix.sh
         env:
           CRONKIT_MYSQL_DSN: 'root:cronkit-test@tcp(127.0.0.1:13306)/cronkit?parseTime=true&loc=UTC'
-          AB_N: '1000'
+          AB_N: '10000'
           MATRIX_OUTPUT: claim-lock-matrix
       - uses: actions/upload-artifact@v4
         if: always()
