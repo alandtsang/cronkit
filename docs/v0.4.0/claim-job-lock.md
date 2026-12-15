@@ -47,3 +47,20 @@ Representative EXPLAIN (2 x 8): ix_claim, ref, namespace/state, no filesort, est
 - F10: joint review and formal release gates (open).
 
 Do not merge either PR until P0 gates and formal RC gates are reviewed. Merge PR45 first, retarget PR46 to main, inspect resulting diff and rerun CI before manual merge. No automatic retry or production behavior change in final acceptance.
+
+
+### FA-2 and FA-3 review
+
+FA-2 head 0a48002: seven automatic workflows passed. Integration run https://github.com/alandtsang/cronkit/actions/runs/49497727110 confirms real Claim commit barrier with UpdateJob and disable, pre-commit rollback and post-commit injected error. The real deadlock victim was writer; claim victim remains unverified on the server.
+
+Source review of MySQL transaction paths:
+- Claim: instance S -> trigger X -> job S -> execution insert.
+- Enqueue: job S -> trigger insert/duplicate-key write; reverse order relative to Claim and retry completion remains a possible deadlock. Only replay-safe callbacks use the existing bounded classifier-based retry; never retry commit errors.
+- CreateJob and UpdateJob: job X (insert/duplicate or locking read); GetJob/ListJobs are nonlocking reads.
+- Complete: trigger X -> optional job X for retry admission -> execution X.
+- RenewClaim and CancelPending: trigger X; RecoverExpired: trigger X (SKIP LOCKED) -> execution X.
+- RegisterInstance and Heartbeat: instance X; Draining cannot return to Online.
+- Durable executor rechecks job configuration before handler entry; this is not a guarantee that a later mutation cancels an already admitted handler.
+- Durable Allow permits concurrent handlers; Forbid uses a separate job lease and skips contention. Durable Queue is explicitly unsupported at registration; a persisted Queue policy fails execution rather than silently allowing concurrency.
+
+FA-3 tests submitted: Allow/Forbid handler overlap, Queue registration rejection, pause/resume via versioned UpdateJob, concurrent recovery workers, stale completion rejection, draining no-resurrection and pending work preservation. CI pending. Pause/resume test is sequential; prior FA-2 disable barrier supplies concurrent mutation evidence. Recovery test covers concurrent recoverers, not a synchronized Claim/Recovery race. Claim victim deterministic server test remains open. Review of these source paths is not a full repository-wide joint review. No merge authorized; retain final performance replay and release gates.
