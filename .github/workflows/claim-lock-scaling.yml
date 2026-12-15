@@ -1,6 +1,5 @@
 name: Claim lock scaling
 on:
-  pull_request:
   workflow_dispatch:
 jobs:
   scaling:
