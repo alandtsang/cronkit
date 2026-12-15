@@ -47,3 +47,40 @@ jobs:
         with:
           name: provider-clock
           path: integration/provider-clock.log
+  latency:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.label.name == 'run-clock-fault')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.19.13'
+          cache: false
+      - env:
+          CRONKIT_MYSQL_DSN: 'root:cronkit-test@tcp(127.0.0.1:13306)/cronkit?parseTime=true&loc=UTC'
+          CRONKIT_REDIS_ADDR: '127.0.0.1:16379'
+        run: |
+          set -euxo pipefail
+          git worktree add --detach /tmp/clock-baseline c6d33f9e281119cc33dbbd48d459306782f676ca
+          cp integration/clock_latency_test.go /tmp/clock-baseline/integration/
+          mkdir -p clock-results
+          for variant in baseline candidate candidate baseline; do
+            docker compose -f integration/compose.yaml down -v
+            docker compose -f integration/compose.yaml up -d --wait
+            dir="$PWD/integration"
+            if [ "$variant" = baseline ]; then dir=/tmp/clock-baseline/integration; fi
+            echo "VARIANT=$variant" | tee -a clock-results/latency.log
+            (cd "$dir"; go test -mod=mod -count=1 -v -timeout=2m -run '^TestClockConcurrentWriterLatency$' .) | tee -a clock-results/latency.log
+          done
+          test "$(grep -c 'CONCURRENT_WRITER op=' clock-results/latency.log)" = 24
+      - if: always()
+        run: docker compose -f integration/compose.yaml down -v
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: concurrent-writer-latency
+          path: clock-results/
