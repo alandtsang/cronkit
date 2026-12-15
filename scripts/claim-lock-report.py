@@ -1,3 +1,4 @@
+import os
 import pathlib
 import re
 import statistics
@@ -12,6 +13,8 @@ for mode in "ABCD":
         m = dict(re.findall(r"(\w+)=([^\s]+)", line))
         assert m["performance_valid"] == "true"
         assert m["completed"] == m["success"] == m["n"]
+        assert int(m["n"]) == int(os.environ.get("AB_N", "10000")), "unexpected task count"
+        assert m["valid_latency_samples"] == m["n"]
         assert m["duplicates"] == m["clock_anomalies"] == "0"
         def ms(v):
             for suffix, factor in [("ms",1),("µs",.001),("ns",.000001),("s",1000)]:
