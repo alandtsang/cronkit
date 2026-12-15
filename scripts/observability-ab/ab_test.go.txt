@@ -46,6 +46,7 @@ func TestTelemetryAB(t *testing.T) {
  if err!=nil||tr.ID!=id{t.Errorf("enqueue %s: %v",id,err);return}
  }}()}
  wg.Wait(); producer:=time.Since(start);if t.Failed(){return}
+ abSnapshot(t,ctx,db,"after_producer")
  consumerStart:=time.Now()
  for _,m:=range managers{if err:=m.Start(ctx);err!=nil{t.Fatal(err)}}
  for {
