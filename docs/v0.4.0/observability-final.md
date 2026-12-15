@@ -34,3 +34,30 @@ Pool waits and physical buffer reads zero during all measurement windows. GC A 2
 No SQL, isolation, token, lease renewal, completion or recovery changes in instrumentation diff. Handler wrapper propagates panic/Goexit to existing executor cleanup. Bounded sink does not block on consumer. Phase2 introduced extra classifier invocation on non-replayable rollback: removed in final review, regression test ensures classifier is not called. Existing retry classifier contract remains trusted. Non-replayable rollback now reported as rollback, not deadlock. Transaction panic classification and public operation panic classification remain telemetry accuracy limitations; no new recovery semantics. Clock reliability fault tests remain release backlog. No new E2E measurements after this correction.
 
 CI microbenchmarks compare actual invalid GetJob and fake-driver transaction against baseline; handler branch benchmark is a proxy, not full executor. Escape diagnostics are compiler output, not proof of runtime allocations. No hard microbenchmark gate on shared runners. Review artifacts before deciding merge. Release candidate must rerun matched E2E performance and retain original gates unless explicitly waived. No further mandatory large local run for this PR.
+
+## Final CI evidence and conditional merge proposal
+
+Measured commit 3111e4980afd6e756ec7ccaa29f7cfea459b39ef. All seven workflow runs for that head succeeded. [Microbenchmark run](https://github.com/alandtsang/cronkit/actions/runs/49463052225), [six-file artifact](https://github.com/alandtsang/cronkit/actions/runs/49463052225/artifacts/16844185429). Go 1.19.13, linux/amd64, Xeon 6973P-C, five samples, 200ms benchtime.
+
+| Benchmark | Median ns/op | Range ns/op | B/op | allocs/op |
+|---|---:|---:|---:|---:|
+| Baseline Store | 3.434 | 3.432–3.458 | 0 | 0 |
+| Candidate disabled Store | 9.260 | 9.209–9.304 | 0 | 0 |
+| Baseline transaction | 746.0 | 740.3–840.7 | 336 | 6 |
+| Candidate disabled transaction | 749.2 | 745.6–765.8 | 336 | 6 |
+| Handler disabled | 2.379 | 2.341–2.473 | 0 | 0 |
+| Handler observed | 89.87 | 89.66–90.92 | 0 | 0 |
+| Record | 84.92 | 84.71–85.48 | 0 | 0 |
+| Parallel Full | 60.85 | 60.56–61.09 | 0 | 0 |
+| Parallel Drain | 126.50 | 117.1–137.5 | 0 | 0 |
+
+Store +5.826 ns (169.66% relative on invalid-input path); fake transaction +3.2 ns (+0.43%). Handler observed includes synchronous event read. Parallel Drain median drops/op 0.8077 (range 0.7656–0.8450); attempts are not successful delivery throughput. Historical 9000-task workload had zero drops, not a universal guarantee. Monitor drop counter and size/consume sink appropriately. No new allocation in measured paths.
+
+### Compiler diagnostics (artifact inspected)
+
+Both baseline and candidate transactionOnce cannot inline due to DEFER; transaction remains inlineable (cost 64). Baseline GetJob cannot inline (cost 197 exceeds 80); candidate cannot inline due to DEFER. Therefore loss of GetJob inlining is not an explanation for measured delta. Candidate jobs.go:87:9, store.go:108:9 and durable_executor.go:200:8 report "func literal does not escape" for GetJob, transaction and handler observation closures respectively. Handler wrapper cannot inline due to DEFER. Captured result/error by reference does not by itself imply heap allocation. These diagnostics and microbenchmarks support no new allocations in selected paths, not a whole-SDK allocation or latency guarantee.
+
+### Decision proposal (owner approval pending)
+
+Recommend conditional merge of PR43 into development main, not release acceptance. Historical B consumer TPS -4.13% and attempt P99 +25.70% remain FAIL against 3% gate. C historical results pass observed 5% gate; latest runtime correction has only CI/smoke and microbenchmark evidence, not fresh full E2E. No causal attribution of E2E regressions to observer or database proven. No threshold relaxation. No automatic merge. Owner must explicitly accept residual risk before merging. At PR51 release candidate rerun matched E2E A/B/C against same optimized runtime for observer on/off, retain pre-observability reference for overall regression context, report matched valid rounds, drops and phase-specific lock metrics. Preserve original gates or require explicit documented release decision; clock reliability/lease safety fault tests remain release prerequisites. No further large local run required for PR43 conditional merge. CI warning about deprecated Node20 action runtimes is maintenance follow-up, not failure.
+
