@@ -23,3 +23,6 @@ R02: Scheduler controlled-clock fake store and real-store dedup replay are separ
 R03: External effects are not exactly-once. Cooperative cancellation and downstream fencing demonstrated in bounded tests; Redis has no monotonic fencing token. Require business idempotency or downstream fencing where supported; document operational contract.
 
 No large performance replay, no production changes, no merge. New tests use ordinary integration workflow. Final sign-off requires exact-head CI and explicit review of remaining gaps, including branch protection and release milestone requirements.
+
+## Targeted CI checkpoint
+Verified head 3963bb5699df0abd46003d607c077e7dbd79aede: all seven regular workflows passed. Integration run https://github.com/alandtsang/cronkit/actions/runs/49550840951 explicitly reports TestInvariantBacklogReopen PASS (0.98s) and TestInvariantRetryTerminal PASS (0.06s). Initial retry test failed validation because MaxAttempts > 1 requires nonzero InitialBackoff; corrected fixture only. C01 distinct requests and C06 namespace checks now evidenced; C11 pool reopen/backlog isolation evidenced, not server restart. C08 exhaustion and config change evidenced, strict backoff remains open (test uses explicit zero RetryAfter). Remaining C02/C04/C07/C10/C12 and R01–R03 gaps remain as above. No final sign-off or merge authorization.
