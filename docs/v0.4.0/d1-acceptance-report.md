@@ -24,3 +24,6 @@ Docker stats sample medians (CPU percent of one logical CPU), runtime per-proces
 
 ## Decision
 DC01 complete; DC02 observed resource summary complete with sampling limitations; DC03 assessed; DC04 open (requires targeted instrumentation and short matched runs, not full D1 replay); DC05 report submitted; DC06 sign-off update. D1 numeric and correctness gates PASS, resource evidence partial. Joint merge and release NO-GO under agreed gate until outstanding clock/lease, fault/invariant review, resource latency evidence and owner branch protection review. No merge authorized.
+
+## CLR-2 verified evidence / DC04 sign-off
+Head 11b2bc1, provider workflow 49535399717 and integration 49535400339 passed; seven regular checks passed. Six provider offset checks (0/0,-120/0,-120/-120,-120/180,180/180,-120/-120), ten expired claim races, scheduled slot replay passed. Matched A D D A 1600 tasks, 7200 operation samples, no operation errors. Median of two per-run P99 ms B/D: heartbeat 43.732/20.761, claim 44.431/21.522, complete 15.137/11.507, renew 9.048/10.348, enqueue 7.719/9.171, empty recovery 1.122/1.782. DC04 PASS for bounded diagnostic scope; not production SLA, only two repetitions, prefill enqueue, overlap not measured, TTL 60s. No full D1 replay. Joint merge and release remain NO-GO.
