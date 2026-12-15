@@ -137,3 +137,43 @@ func TestClaimFirstDrainingBarrier(t *testing.T) {
 		t.Fatal(n, err)
 	}
 }
+
+func TestClaimJobSharedReaders(t *testing.T) {
+	db, s := database(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	j := createJob(t, ctx, s, unique(t))
+	i := store.Instance{Namespace: j.Key.Namespace, ID: unique(t), State: store.Online, Jobs: []string{j.Key.Name}}
+	if err := s.RegisterInstance(ctx, i); err != nil {
+		t.Fatal(err)
+	}
+	id := unique(t)
+	if _, err := s.Enqueue(ctx, store.Trigger{ID: id, Job: j.Key, Type: store.Manual, DedupKey: "m:" + id, ConfigVersion: j.Version}); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	var version uint64
+	if err := tx.QueryRowContext(ctx, "SELECT version FROM cron_jobs WHERE namespace=? AND job_name=? FOR SHARE", j.Key.Namespace, j.Key.Name).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	readCtx, stop := context.WithTimeout(ctx, 5*time.Second)
+	defer stop()
+	c, err := s.Claim(readCtx, store.ClaimRequest{Namespace: i.Namespace, InstanceID: i.ID, Jobs: i.Jobs, TTL: time.Minute})
+	if err != nil || c.Trigger.ID != id {
+		t.Fatal(c, err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Complete(ctx, store.Completion{Namespace: i.Namespace, TriggerID: id, ClaimToken: c.Token, State: store.Succeeded}); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM cron_executions WHERE namespace=? AND state='success'", i.Namespace).Scan(&n); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+}
