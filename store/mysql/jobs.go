@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/alandtsang/cronkit/observe"
 	"github.com/alandtsang/cronkit/store"
 	"github.com/robfig/cron/v3"
 )
@@ -58,6 +59,10 @@ func scanJob(row scanner) (store.JobConfig, error) {
 }
 
 func (s *Store) CreateJob(ctx context.Context, j store.JobConfig) (out store.JobConfig, err error) {
+	if s.observer != nil {
+		start := time.Now()
+		defer func() { s.observer.Record("create_job", start, observe.Classify(err)) }()
+	}
 	if err := validateJob(j); err != nil {
 		return out, err
 	}
@@ -76,7 +81,11 @@ func (s *Store) CreateJob(ctx context.Context, j store.JobConfig) (out store.Job
 	return out, err
 }
 
-func (s *Store) GetJob(ctx context.Context, key store.JobKey) (store.JobConfig, error) {
+func (s *Store) GetJob(ctx context.Context, key store.JobKey) (_ store.JobConfig, err error) {
+	if s.observer != nil {
+		start := time.Now()
+		defer func() { s.observer.Record("get_job", start, observe.Classify(err)) }()
+	}
 	if !validKey(key) {
 		return store.JobConfig{}, store.ErrInvalid
 	}
@@ -84,6 +93,10 @@ func (s *Store) GetJob(ctx context.Context, key store.JobKey) (store.JobConfig, 
 }
 
 func (s *Store) UpdateJob(ctx context.Context, j store.JobConfig, expectedVersion uint64) (out store.JobConfig, err error) {
+	if s.observer != nil {
+		start := time.Now()
+		defer func() { s.observer.Record("update_job", start, observe.Classify(err)) }()
+	}
 	if err := validateJob(j); err != nil {
 		return out, err
 	}
@@ -112,7 +125,11 @@ func (s *Store) UpdateJob(ctx context.Context, j store.JobConfig, expectedVersio
 	return out, err
 }
 
-func (s *Store) ListJobs(ctx context.Context, namespace string) ([]store.JobConfig, error) {
+func (s *Store) ListJobs(ctx context.Context, namespace string) (_ []store.JobConfig, err error) {
+	if s.observer != nil {
+		start := time.Now()
+		defer func() { s.observer.Record("list_jobs", start, observe.Classify(err)) }()
+	}
 	if !validID(namespace) {
 		return nil, store.ErrInvalid
 	}

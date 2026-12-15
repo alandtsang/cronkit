@@ -20,3 +20,11 @@ Preserve Go 1.19, MySQL 8.0.16+, existing public contracts, durable queue, Redis
 Numbers are provisional. Merge independently after targeted tests; do not bundle lock changes. P0: instrumentation and three lock changes. P1: SQL, scan and polling work conditional on evidence. P2: batch enqueue feasibility and retention design only; defer public batch API, batch claim, automatic history deletion, new providers and UI redesign. Retention must distinguish history lifetime from dedup lifetime.
 
 SDK candidate must pass Demo before SDK release; Demo v0.2.0 then pins released SDK. No mandatory hour-long local test per PR.
+
+## Clock Reliability & Lease Safety backlog
+
+See [clock reliability](clock-reliability.md). P0 investigation and fault tests before release; runtime changes require separate design and review. Do not silently clamp timestamps or weaken lease checks.
+
+## PR43 acceptance follow-up
+
+[Final report](observability-final.md) records two unmet disabled-path gates. Merge requires explicit review of residual risk; no automatic waiver. Recheck matched performance at PR51 candidate integration. Prioritize PR44–46 lock work after PR43 decision.

@@ -15,3 +15,7 @@ Normal new Allow task: Enqueue 4 SQL, Claim 7, Executor 2 GetJob, Complete 4 =17
 
 ## Claim scan (PR48)
 Existing indexes ix_claim(namespace,state,available_at,id), ix_claim_job(namespace,job_name,state,available_at,id), ix_expiry(namespace,state,lease_until,id). Query filters available_at, target_instance (empty or current), job IN, ordered available_at/id, LIMIT 1 SKIP LOCKED. Diagnose actual rows examined, sorting, empty queue and targeted backlog before adding index. Candidate target_instance index may increase write cost or require merge/sort. Preserve selection semantics; do not run mutating EXPLAIN ANALYZE against production. Measure on isolated fixture.
+
+## PR43 measured evidence
+
+See [final report](observability-final.md): roughly 3998 waits per 1000 tasks, median cumulative lock time A 463.098s, B 410.757s, C 411.485s. Pool waits and physical buffer reads zero. Prioritize PR44 job lock, PR45 instance lock, PR46 job lock independently; collect producer/consumer phase-specific lock deltas and statement evidence. PR47 remains conditional on round-trip measurements and clock/lease invariants. Global counters cannot identify individual lock owners.

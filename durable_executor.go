@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/alandtsang/cronkit/locker"
+	"github.com/alandtsang/cronkit/observe"
 	"github.com/alandtsang/cronkit/store"
 )
 
@@ -110,6 +111,9 @@ func (m *DurableManager) executeClaim(parent context.Context, c store.Claim) {
 				err = locker.ErrLost
 			}
 			finish()
+			if m.observer != nil {
+				m.observer.Record("acquire_lease", acquiredAt, observe.Classify(err))
+			}
 			if err != nil {
 				result.Error = err.Error()
 				if errors.Is(err, locker.ErrHeld) {
@@ -137,7 +141,11 @@ func (m *DurableManager) executeClaim(parent context.Context, c store.Claim) {
 			defer finish()
 		}
 		if ctx.Err() == nil {
-			err = handler(ctx)
+			if m.observer == nil {
+				err = handler(ctx)
+			} else {
+				err = m.observeHandler(ctx, handler)
+			}
 		}
 		switch {
 		case errors.Is(ctx.Err(), context.DeadlineExceeded):
@@ -183,5 +191,17 @@ func safeDurableCall(fn func() error) (err error) {
 	}()
 	err = fn()
 	normal = true
+	return err
+}
+
+func (m *DurableManager) observeHandler(ctx context.Context, handler JobHandler) (err error) {
+	start := time.Now()
+	result := observe.Result("abnormal_exit")
+	defer func() { m.observer.Record("handler", start, result) }()
+	err = handler(ctx)
+	result = observe.Classify(err)
+	if ctx.Err() != nil {
+		result = observe.Classify(ctx.Err())
+	}
 	return err
 }

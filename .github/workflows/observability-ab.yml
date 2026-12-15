@@ -1,0 +1,32 @@
+name: Observability AB smoke
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.19.13'
+          cache: false
+      - run: bash -n scripts/observability-ab.sh
+      - run: docker compose -f integration/compose.yaml up -d --wait
+      - run: bash scripts/observability-ab.sh
+        env:
+          CRONKIT_MYSQL_DSN: 'root:cronkit-test@tcp(127.0.0.1:13306)/cronkit?parseTime=true&loc=UTC'
+          AB_N: '20'
+          AB_REPEAT: '1'
+          AB_OUTPUT: ab-smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ab-smoke
+          path: ab-smoke
+      - if: always()
+        run: docker compose -f integration/compose.yaml down -v
