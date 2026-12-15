@@ -1,10 +1,10 @@
 package mysql
 
 import (
-	"time"
 	"context"
 	"database/sql"
 	"encoding/json"
+	"time"
 	"unicode/utf8"
 
 	"github.com/alandtsang/cronkit/observe"
