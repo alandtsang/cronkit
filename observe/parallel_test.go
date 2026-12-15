@@ -11,10 +11,14 @@ func BenchmarkRecordParallelFull(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
-		for pb.Next() { s.Record("claim", time.Now(), OK) }
+		for pb.Next() {
+			s.Record("claim", time.Now(), OK)
+		}
 	})
 	b.StopTimer()
-	if s.Dropped() != uint64(b.N) { b.Fatal(s.Dropped()) }
+	if s.Dropped() != uint64(b.N) {
+		b.Fatal(s.Dropped())
+	}
 }
 
 func BenchmarkRecordParallelDrain(b *testing.B) {
@@ -25,7 +29,8 @@ func BenchmarkRecordParallelDrain(b *testing.B) {
 		defer close(done)
 		for {
 			select {
-			case <-stop: return
+			case <-stop:
+				return
 			case <-s.Events():
 			}
 		}
@@ -33,7 +38,9 @@ func BenchmarkRecordParallelDrain(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	b.RunParallel(func(pb *testing.PB) {
-		for pb.Next() { s.Record("claim", time.Now(), OK) }
+		for pb.Next() {
+			s.Record("claim", time.Now(), OK)
+		}
 	})
 	b.StopTimer()
 	close(stop)

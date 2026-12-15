@@ -12,9 +12,9 @@ import (
 func TestHandlerTelemetry(t *testing.T) {
 	failure := errors.New("handler failed")
 	for _, tc := range []struct {
-		name string
-		handler JobHandler
-		want observe.Result
+		name          string
+		handler       JobHandler
+		want          observe.Result
 		panicExpected bool
 	}{
 		{"success", func(context.Context) error { return nil }, "ok", false},
@@ -34,15 +34,22 @@ func TestHandlerTelemetry(t *testing.T) {
 			}
 			func() {
 				defer func() {
-					if (recover() != nil) != tc.panicExpected { t.Error("unexpected panic behavior") }
+					if (recover() != nil) != tc.panicExpected {
+						t.Error("unexpected panic behavior")
+					}
 				}()
 				err := m.observeHandler(ctx, tc.handler)
-				if tc.name == "error" && !errors.Is(err, failure) { t.Error(err) }
+				if tc.name == "error" && !errors.Is(err, failure) {
+					t.Error(err)
+				}
 			}()
 			select {
 			case e := <-sink.Events():
-				if e.Operation != "handler" || e.Result != tc.want || e.Duration < 0 { t.Fatal(e) }
-			default: t.Fatal("missing handler event")
+				if e.Operation != "handler" || e.Result != tc.want || e.Duration < 0 {
+					t.Fatal(e)
+				}
+			default:
+				t.Fatal("missing handler event")
 			}
 		})
 	}

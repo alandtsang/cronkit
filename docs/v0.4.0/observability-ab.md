@@ -9,3 +9,5 @@ AB_N=10000 AB_REPEAT=3 bash scripts/observability-ab.sh
 ```
 
 Each run uses a new namespace; historical rows accumulate. For rigorous comparison restore identical database snapshots between runs or use separate equivalent databases; this script does not reset or delete database contents. Alternate order, record raw logs and compare medians of producer/consumer TPS and P99. Disabled regression relative to A target <=3%, enabled relative to A target <=5%; also report C versus B. Report drop count and do not interpret dropped telemetry as complete coverage. No automatic threshold enforcement. No measured results yet. 
+
+Clock anomalies are reported separately from correctness. Negative attempt durations are excluded from diagnostic P99; any detected anomaly invalidates the run for performance gates. The monotonic client observed consumer TPS includes startup and polling delay; persisted-span TPS remains diagnostic. summary.tsv records per-run validity and metrics; compare only matched valid runs. No automatic rerun or threshold enforcement.
