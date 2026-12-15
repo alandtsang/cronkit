@@ -109,7 +109,7 @@ func TestDualProviderManager(t *testing.T) {
 				t.Fatal("shutdown after lease loss", err)
 			}
 			pageBefore, err := s.ListExecutions(ctx, store.ExecutionQuery{Namespace: ns})
-			if err != nil || len(pageBefore.Items) != 1 || pageBefore.Items[0].State != store.ExecutionRunning {
+			if err != nil || len(pageBefore.Items) != 1 || pageBefore.Items[0].State != store.Running {
 				t.Fatal("unexpected finalization before recovery", pageBefore, err)
 			}
 			t.Log("handler returned; execution remains running before recovery")
