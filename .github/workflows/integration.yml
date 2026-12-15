@@ -19,6 +19,19 @@ jobs:
           CRONKIT_MYSQL_DSN: 'root:cronkit-test@tcp(127.0.0.1:13306)/cronkit?parseTime=true&loc=UTC'
           CRONKIT_REDIS_ADDR: '127.0.0.1:16379'
         run: go test -mod=mod -race -count=1 -v -timeout=5m ./...
+      - name: Scheduler MySQL reconcile acceptance
+        env:
+          CRONKIT_MYSQL_DSN: 'root:cronkit-test@tcp(127.0.0.1:13306)/cronkit?parseTime=true&loc=UTC'
+        run: |
+          set -eu
+          modfile="$RUNNER_TEMP/cronkit-acceptance.mod"
+          cp go.mod "$modfile"
+          cp go.sum "$RUNNER_TEMP/cronkit-acceptance.sum"
+          go mod edit -modfile="$modfile" -require=github.com/go-sql-driver/mysql@v1.7.1
+          go test -mod=mod -modfile="$modfile" -tags=cronkit_mysql_acceptance -race -count=1 -v -timeout=30s -run '^TestSchedulerMySQLReconcileRollback
+      - if: always()
+        run: docker compose -f integration/compose.yaml down -v
+ .
       - if: always()
         run: docker compose -f integration/compose.yaml logs
       - if: always()
