@@ -20,7 +20,7 @@ jobs:
           mkdir -p micro-results
           git worktree add --detach "$RUNNER_TEMP/cronkit-base" 8d9cfea80b93f73a42f28b89863d7f480091b150
           cp store/mysql/disabled_bench_test.go "$RUNNER_TEMP/cronkit-base/store/mysql/"
-          python3 -c 'from pathlib import Path; s=Path("store/mysql/transaction_observe_test.go").read_text(); Path("'"$RUNNER_TEMP"'/cronkit-base/store/mysql/telemetry_fixture_test.go").write_text(s.split("func TestTransactionTelemetry")[0].replace("\\t","\\t").replace(chr(9)+"\"testing\""+chr(10),"").replace(chr(9)+"\"github.com/alandtsang/cronkit/observe\""+chr(10),""))'
+          cp store/mysql/telemetry_fixture_test.go "$RUNNER_TEMP/cronkit-base/store/mysql/"
           (cd "$RUNNER_TEMP/cronkit-base" && go test -run '^$' -bench '^BenchmarkDisabled' -benchmem -count=5 -benchtime=200ms ./store/mysql) | tee micro-results/base.txt
           go test -run '^$' -bench '^BenchmarkDisabled' -benchmem -count=5 -benchtime=200ms ./store/mysql | tee micro-results/candidate.txt
           go test -run '^$' -bench '^BenchmarkHandlerPath' -benchmem -count=5 -benchtime=200ms . | tee micro-results/handler.txt
