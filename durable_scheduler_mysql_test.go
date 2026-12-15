@@ -12,7 +12,6 @@ import (
 
 	"github.com/alandtsang/cronkit/store"
 	ms "github.com/alandtsang/cronkit/store/mysql"
-	_ "github.com/go-sql-driver/mysql"
 )
 
 type reconcileCountingStore struct {
