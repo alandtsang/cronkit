@@ -49,7 +49,7 @@ func TestTelemetryAB(t *testing.T) {
  }
  consumerElapsed:=time.Since(consumerStart)
  var completed int
- if err:=db.QueryRowContext(ctx,"SELECT COUNT(*) FROM cron_triggers WHERE namespace=? AND state=\'completed\'",ns).Scan(&completed);err!=nil||completed!=n{t.Fatalf("completed=%d expected=%d error=%v",completed,n,err)}
+ if err:=db.QueryRowContext(ctx,"SELECT COUNT(*) FROM cron_triggers WHERE namespace=? AND state='completed'",ns).Scan(&completed);err!=nil||completed!=n{t.Fatalf("completed=%d expected=%d error=%v",completed,n,err)}
  rows,err:=db.QueryContext(ctx,"SELECT trigger_id,attempt,state,started_at,finished_at FROM cron_executions WHERE namespace=?",ns);if err!=nil{t.Fatal(err)};defer rows.Close()
  seen:=map[string]bool{};var first,last time.Time;var attempts []time.Duration
  anomalies:=0
