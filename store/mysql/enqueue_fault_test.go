@@ -15,8 +15,11 @@ import (
 
 type enqueueFaultDriver struct {
 	telemetryDriver
-	insertErr error
-	inserts   int
+	insertErr          error
+	inserts            int
+	resolveID          string
+	resolveTarget      string
+	missingAfterInsert bool
 }
 
 func (d *enqueueFaultDriver) Connect(context.Context) (driver.Conn, error) {
@@ -39,8 +42,12 @@ func (c *enqueueFaultConn) QueryContext(_ context.Context, q string, _ []driver.
 		return &enqueueRows{cols: strings.Split(jobColumns, ", "), values: []driver.Value{"ns", "job", "* * * * *", "UTC", true, int64(1), int64(0), "forbid", []byte("{}"), now, now}}, nil
 	}
 	r := &enqueueRows{cols: strings.Split(triggerColumns, ", ")}
-	if c.fault.inserts > 0 && (c.fault.insertErr == nil || c.fault.inserts > 1) {
-		r.values = []driver.Value{"id", "ns", "job", "manual", "pending", "m:key", int64(1), "", "", nil, now, now, int64(0), nil, nil, nil}
+	if c.fault.inserts > 0 && !c.fault.missingAfterInsert && (c.fault.insertErr == nil || c.fault.inserts > 1) {
+		id := c.fault.resolveID
+		if id == "" {
+			id = "id"
+		}
+		r.values = []driver.Value{id, "ns", "job", "manual", "pending", "m:key", int64(1), "", c.fault.resolveTarget, nil, now, now, int64(0), nil, nil, nil}
 	}
 	return r, nil
 }
@@ -102,6 +109,42 @@ func TestEnqueueFaultPolicy(t *testing.T) {
 			}
 			if tc.want == nil && got.ID != tr.ID {
 				t.Fatal(got)
+			}
+		})
+	}
+}
+
+func TestEnqueuePostInsertResolution(t *testing.T) {
+	// The initial dedup lookup misses. Simulate the scoped lookup after
+	// the upsert when a concurrent writer has won a unique constraint.
+	for _, tc := range []struct {
+		name, id, target string
+		missing          bool
+		want             error
+	}{
+		{"matching_dedup_winner", "winner", "", false, nil},
+		{"incompatible_dedup_winner", "winner", "other", false, store.ErrConflict},
+		{"primary_only_collision", "", "", true, store.ErrConflict},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := &enqueueFaultDriver{resolveID: tc.id, resolveTarget: tc.target, missingAfterInsert: tc.missing}
+			db := sql.OpenDB(d)
+			defer db.Close()
+			s, err := New(db)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tr := store.Trigger{ID: "id", Job: store.JobKey{Namespace: "ns", Name: "job"}, Type: store.Manual, DedupKey: "m:key", ConfigVersion: 1}
+			got, err := s.Enqueue(context.Background(), tr)
+			if !errors.Is(err, tc.want) || d.inserts != 1 || d.begins != 1 {
+				t.Fatal(got, err, d.inserts, d.begins)
+			}
+			if tc.want == nil {
+				if got.ID != tc.id || d.commits != 1 {
+					t.Fatal(got, d.commits)
+				}
+			} else if d.commits != 0 || d.rollbacks != 1 {
+				t.Fatal("conflict must roll back", d.commits, d.rollbacks)
 			}
 		})
 	}
