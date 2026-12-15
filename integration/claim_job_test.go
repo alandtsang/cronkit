@@ -371,8 +371,10 @@ func TestClaimJobWeightedDeadlock(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Give the competing writer substantially more undo records than Claim.
+	var extras []string
 	for k := 0; k < 32; k++ {
 		extra := unique(t)
+		extras = append(extras, extra)
 		if _, err := s.Enqueue(ctx, store.Trigger{ID: extra, Job: j.Key, Type: store.Manual, DedupKey: "m:" + extra, ConfigVersion: j.Version, TargetInstance: "other-instance"}); err != nil {
 			t.Fatal(err)
 		}
@@ -386,8 +388,10 @@ func TestClaimJobWeightedDeadlock(t *testing.T) {
 	if err := tx.QueryRowContext(ctx, "SELECT version FROM cron_jobs WHERE namespace=? AND job_name=? FOR UPDATE", j.Key.Namespace, j.Key.Name).Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE cron_triggers SET requested_by='weighted-writer' WHERE namespace=? AND target_instance='other-instance'", i.Namespace); err != nil {
-		t.Fatal(err)
+	for _, extra := range extras {
+		if _, err := tx.ExecContext(ctx, "UPDATE cron_triggers SET requested_by='weighted-writer' WHERE id=?", extra); err != nil {
+			t.Fatal(err)
+		}
 	}
 	req := store.ClaimRequest{Namespace: i.Namespace, InstanceID: i.ID, Jobs: i.Jobs, TTL: time.Minute}
 	type result struct {
