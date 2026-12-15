@@ -1,0 +1,37 @@
+package integration
+
+import (
+ "context"
+ "database/sql"
+ "testing"
+ "time"
+)
+
+func startClaimLockDiagnostic(t *testing.T, ctx context.Context, db *sql.DB) func() {
+ stop := make(chan struct{})
+ done := make(chan struct{})
+ go func() {
+  defer close(done)
+  ticker := time.NewTicker(20*time.Millisecond)
+  defer ticker.Stop()
+  counts := map[string]int{}
+  samples := 0
+  for {
+   select {
+   case <-stop:
+    t.Logf("LOCK_DIAG samples=%d table_mode_counts=%v", samples, counts)
+    return
+   case <-ctx.Done():
+    return
+   case <-ticker.C:
+    rows,err := db.QueryContext(ctx, "SELECT r.OBJECT_NAME,r.LOCK_MODE,b.LOCK_MODE,COUNT(*) FROM performance_schema.data_lock_waits w JOIN performance_schema.data_locks r ON r.ENGINE=w.ENGINE AND r.ENGINE_LOCK_ID=w.REQUESTING_ENGINE_LOCK_ID JOIN performance_schema.data_locks b ON b.ENGINE=w.ENGINE AND b.ENGINE_LOCK_ID=w.BLOCKING_ENGINE_LOCK_ID WHERE r.OBJECT_SCHEMA=DATABASE() GROUP BY r.OBJECT_NAME,r.LOCK_MODE,b.LOCK_MODE")
+    if err!=nil {t.Errorf("lock diagnostic: %v",err);return}
+    samples++
+    for rows.Next(){var table,request,block string;var n int;if err:=rows.Scan(&table,&request,&block,&n);err!=nil{t.Error(err);rows.Close();return};counts[table+"/"+request+"/"+block]+=n}
+    if err:=rows.Err();err!=nil{t.Error(err)}
+    rows.Close()
+   }
+  }
+ }()
+ return func(){close(stop);<-done}
+}

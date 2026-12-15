@@ -1,0 +1,30 @@
+name: Claim lock factorial comparison
+on:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.19.13'
+          cache: false
+      - run: bash -n scripts/claim-lock-matrix.sh
+      - run: docker compose -f integration/compose.yaml up -d --wait
+      - run: bash scripts/claim-lock-matrix.sh
+        env:
+          CRONKIT_MYSQL_DSN: 'root:cronkit-test@tcp(127.0.0.1:13306)/cronkit?parseTime=true&loc=UTC'
+          AB_N: '1000'
+          MATRIX_OUTPUT: claim-lock-matrix
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: claim-lock-matrix
+          path: claim-lock-matrix
+      - if: always()
+        run: docker compose -f integration/compose.yaml down -v

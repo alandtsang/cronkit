@@ -55,7 +55,7 @@ func (s *Store) Claim(ctx context.Context, req store.ClaimRequest) (out store.Cl
 			return err
 		}
 		t := c.Trigger
-		j, err := scanJob(tx.QueryRowContext(ctx, "SELECT "+jobColumns+" FROM cron_jobs WHERE namespace = ? AND job_name = ? FOR UPDATE", t.Job.Namespace, t.Job.Name))
+		j, err := scanJob(tx.QueryRowContext(ctx, "SELECT "+jobColumns+" FROM cron_jobs WHERE namespace = ? AND job_name = ? FOR SHARE", t.Job.Namespace, t.Job.Name))
 		if err != nil {
 			return err
 		}
