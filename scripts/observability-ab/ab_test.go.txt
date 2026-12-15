@@ -20,7 +20,9 @@ func TestTelemetryAB(t *testing.T) {
  n:=10000
  if v:=os.Getenv("AB_N"); v!="" { var err error; n,err=strconv.Atoi(v); if err!=nil||n<1||n>10000 { t.Fatal("invalid AB_N") } }
  abFreshSchema(t)
- db,_:=database(t); db.SetMaxOpenConns(20); db.SetMaxIdleConns(20)
+ pool:=20
+ if v:=os.Getenv("AB_POOL_SIZE");v!="" { x,e:=strconv.Atoi(v);if e!=nil||x<20||x>64 {t.Fatal("invalid AB_POOL_SIZE")};pool=x }
+ db,_:=database(t); db.SetMaxOpenConns(pool); db.SetMaxIdleConns(pool)
  s,err:=abStore(db,mode); if err!=nil { t.Fatal(err) }
  defer func(){ received,drops:=abFinish(); t.Logf("AB_EVENTS received=%d drops=%d total=%d",received,drops,received+drops) }()
  ctx,cancel:=context.WithTimeout(context.Background(),12*time.Minute); defer cancel()
@@ -33,7 +35,7 @@ func TestTelemetryAB(t *testing.T) {
  for _,p:=range []struct{key string; target *int}{{"AB_INSTANCES",&instances},{"AB_WORKERS",&workers}} {
  if v:=os.Getenv(p.key);v!="" { x,e:=strconv.Atoi(v);if e!=nil||x<1||x>32 {t.Fatal("invalid topology",p.key)};*p.target=x }
  }
- t.Logf("AB_TOPOLOGY instances=%d workers=%d pool=20",instances,workers)
+ t.Logf("AB_TOPOLOGY instances=%d workers=%d pool=%d",instances,workers,pool)
  for i:=0;i<instances;i++ {
  m,err:=abManager(cronkit.DurableOptions{Store:s,Locker:l,Namespace:ns,InstanceID:unique(t),Workers:workers,PollInterval:time.Second,LeaseTTL:30*time.Second});if err!=nil {t.Fatal(err)}
  if err=m.Register(ctx,cronkit.JobDefinition{Name:"job",Schedule:"0 0 1 1 *",Timezone:"UTC",Enabled:true,Concurrency:cronkit.Allow,Handler:func(ctx context.Context)error{return ctx.Err()}});err!=nil{t.Fatal(err)}
@@ -42,7 +44,7 @@ func TestTelemetryAB(t *testing.T) {
  j,err:=s.GetJob(ctx,store.JobKey{Namespace:ns,Name:"job"});if err!=nil{t.Fatal(err)}
  work:=make(chan int,n); for i:=0;i<n;i++{work<-i};close(work)
  latency:=make([]time.Duration,n); var wg sync.WaitGroup
- abWarm(t,ctx,db)
+ abWarm(t,ctx,db,pool)
  before:=abSnapshot(t,ctx,db,"before")
  start:=time.Now()
  for k:=0;k<20;k++{wg.Add(1);go func(){defer wg.Done();for i:=range work{
@@ -51,7 +53,7 @@ func TestTelemetryAB(t *testing.T) {
  if err!=nil||tr.ID!=id{t.Errorf("enqueue %s: %v",id,err);return}
  }}()}
  wg.Wait(); producer:=time.Since(start);if t.Failed(){return}
- abSnapshot(t,ctx,db,"after_producer")
+ producerStats:=abSnapshot(t,ctx,db,"after_producer")
  consumerStart:=time.Now()
  for _,m:=range managers{if err:=m.Start(ctx);err!=nil{t.Fatal(err)}}
  for {
@@ -62,6 +64,7 @@ func TestTelemetryAB(t *testing.T) {
  consumerElapsed:=time.Since(consumerStart)
  after:=abSnapshot(t,ctx,db,"after")
  t.Logf("AB_POOL wait_count=%d wait_ns=%d",after.WaitCount-before.WaitCount,(after.WaitDuration-before.WaitDuration).Nanoseconds())
+ t.Logf("AB_CONSUMER_POOL wait_count=%d wait_ns=%d",after.WaitCount-producerStats.WaitCount,(after.WaitDuration-producerStats.WaitDuration).Nanoseconds())
  var completed int
  if err:=db.QueryRowContext(ctx,"SELECT COUNT(*) FROM cron_triggers WHERE namespace=? AND state='completed'",ns).Scan(&completed);err!=nil||completed!=n{t.Fatalf("completed=%d expected=%d error=%v",completed,n,err)}
  rows,err:=db.QueryContext(ctx,"SELECT trigger_id,attempt,state,started_at,finished_at FROM cron_executions WHERE namespace=?",ns);if err!=nil{t.Fatal(err)};defer rows.Close()
@@ -100,10 +103,10 @@ func abFreshSchema(t *testing.T) {
  t.Setenv("CRONKIT_MYSQL_DSN",cfg.FormatDSN())
  t.Logf("AB_SCHEMA %s (retained for diagnosis)",name)
 }
-func abWarm(t *testing.T,ctx context.Context,db *sql.DB) {
+func abWarm(t *testing.T,ctx context.Context,db *sql.DB,pool int) {
  var conns []*sql.Conn
  defer func(){for _,c:=range conns{c.Close()}}()
- for i:=0;i<20;i++{c,err:=db.Conn(ctx);if err!=nil{t.Fatal(err)};conns=append(conns,c);if err=c.PingContext(ctx);err!=nil{t.Fatal(err)}}
+ for i:=0;i<pool;i++{c,err:=db.Conn(ctx);if err!=nil{t.Fatal(err)};conns=append(conns,c);if err=c.PingContext(ctx);err!=nil{t.Fatal(err)}}
 }
 func abSnapshot(t *testing.T,ctx context.Context,db *sql.DB,phase string) sql.DBStats {
  var m runtime.MemStats;runtime.ReadMemStats(&m)
