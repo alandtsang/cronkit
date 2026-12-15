@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,8 +19,9 @@ var errClaimCommitInjected = errors.New("injected claim commit failure")
 
 type claimCommitConnector struct {
 	driver.Connector
-	before func() error
-	after  bool
+	before     func() error
+	after      bool
+	failInsert bool
 }
 
 func (c claimCommitConnector) Connect(ctx context.Context) (driver.Conn, error) {
@@ -44,6 +46,9 @@ func (c *claimCommitConn) BeginTx(ctx context.Context, opts driver.TxOptions) (d
 }
 
 func (c *claimCommitConn) ExecContext(ctx context.Context, q string, args []driver.NamedValue) (driver.Result, error) {
+	if c.config.failInsert && strings.HasPrefix(q, "INSERT INTO cron_executions") {
+		return nil, errClaimCommitInjected
+	}
 	return c.Conn.(driver.ExecerContext).ExecContext(ctx, q, args)
 }
 
@@ -285,5 +290,49 @@ func TestInvariantCompleteCommitBoundary(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
+	}
+}
+
+func TestInvariantClaimInsertRollback(t *testing.T) {
+	_, s := database(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	j := createJob(t, ctx, s, unique(t))
+	req := store.ClaimRequest{Namespace: j.Key.Namespace, InstanceID: unique(t), Jobs: []string{j.Key.Name}, TTL: time.Minute}
+	if err := s.RegisterInstance(ctx, store.Instance{Namespace: req.Namespace, ID: req.InstanceID, State: store.Online, Jobs: req.Jobs}); err != nil {
+		t.Fatal(err)
+	}
+	id := unique(t)
+	if _, err := s.Enqueue(ctx, store.Trigger{ID: id, Job: j.Key, Type: store.Manual, DedupKey: "m:" + id, ConfigVersion: j.Version}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := mysql.ParseDSN(os.Getenv("CRONKIT_MYSQL_DSN"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	connector, err := mysql.NewConnector(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := sql.OpenDB(claimCommitConnector{Connector: connector, failInsert: true})
+	defer db.Close()
+	fault, err := ms.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fault.Claim(ctx, req); !errors.Is(err, errClaimCommitInjected) {
+		t.Fatal(err)
+	}
+	tr, err := s.GetTrigger(ctx, req.Namespace, id)
+	if err != nil || tr.State != store.Pending || tr.Attempt != 0 {
+		t.Fatal(tr, err)
+	}
+	p, err := s.ListExecutions(ctx, store.ExecutionQuery{Namespace: req.Namespace})
+	if err != nil || len(p.Items) != 0 {
+		t.Fatal(p, err)
+	}
+	c, err := s.Claim(ctx, req)
+	if err != nil || c.Trigger.ID != id || c.Trigger.Attempt != 1 {
+		t.Fatal(c, err)
 	}
 }
