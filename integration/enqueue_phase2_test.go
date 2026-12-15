@@ -98,7 +98,7 @@ func TestEnqueueUniqueConstraints(t *testing.T) {
 
 func TestEnqueueConfigRace(t *testing.T) {
 	for _, pause := range []bool{false, true} {
-		db, s := database(t)
+		_, s := database(t)
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		j := createJob(t, ctx, s, unique(t))
