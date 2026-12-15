@@ -231,3 +231,59 @@ func TestClaimFirstJobUpdateCommitBarrier(t *testing.T) {
 		})
 	}
 }
+
+func TestInvariantCompleteCommitBoundary(t *testing.T) {
+	for _, committed := range []bool{false, true} {
+		_, s := database(t)
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		j := createJob(t, ctx, s, unique(t))
+		req := store.ClaimRequest{Namespace: j.Key.Namespace, InstanceID: unique(t), Jobs: []string{j.Key.Name}, TTL: time.Minute}
+		if err := s.RegisterInstance(ctx, store.Instance{Namespace: req.Namespace, ID: req.InstanceID, State: store.Online, Jobs: req.Jobs}); err != nil {
+			t.Fatal(err)
+		}
+		id := unique(t)
+		if _, err := s.Enqueue(ctx, store.Trigger{ID: id, Job: j.Key, Type: store.Manual, DedupKey: "m:" + id, ConfigVersion: j.Version}); err != nil {
+			t.Fatal(err)
+		}
+		c, err := s.Claim(ctx, req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		calls := 0
+		fault := claimCommitStore(t, func() error {
+			calls++
+			if !committed {
+				return errClaimCommitInjected
+			}
+			return nil
+		}, committed)
+		result := store.Completion{Namespace: req.Namespace, TriggerID: id, ClaimToken: c.Token, State: store.Succeeded}
+		if err := fault.Complete(ctx, result); !errors.Is(err, errClaimCommitInjected) || calls != 1 {
+			t.Fatal(err, calls)
+		}
+		tr, err := s.GetTrigger(ctx, req.Namespace, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e, err := s.GetExecution(ctx, req.Namespace, c.Execution.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if committed {
+			if tr.State != store.Completed || e.State != store.Succeeded {
+				t.Fatal(tr, e)
+			}
+			if err := s.Complete(ctx, result); !errors.Is(err, store.ErrClaimLost) {
+				t.Fatal(err)
+			}
+		} else {
+			if tr.State != store.Claimed || e.State != store.Running {
+				t.Fatal(tr, e)
+			}
+			if err := s.Complete(ctx, result); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
