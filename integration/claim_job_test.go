@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	driver "github.com/go-sql-driver/mysql"
 	"github.com/alandtsang/cronkit/store"
+	driver "github.com/go-sql-driver/mysql"
 )
 
 func waitClaimLock(t *testing.T, ctx context.Context, db *sql.DB, table string) {
