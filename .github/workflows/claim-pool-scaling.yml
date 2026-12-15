@@ -42,15 +42,9 @@ jobs:
               grep -q 'AB_CONSUMER_POOL wait_count=' "$log"
             done
           done
-          (cd integration && AB_POOL_SIZE=20 AB_EXPLAIN=1 AB_MODE=B go test -count=1 -timeout=15m -v -run '^TestTelemetryAB
-        if: always()
-        with:
-          name: pool-scaling-${{ strategy.job-index }}
-          path: pool-scaling
-      - if: always()
-        run: docker compose -f integration/compose.yaml down -v
- .) | tee "$root/pool-scaling/diagnostic.log"
+          (cd integration && AB_POOL_SIZE=20 AB_EXPLAIN=1 AB_MODE=B go test -count=1 -timeout=15m -v -run '^TestTelemetryAB$' .) | tee "$root/pool-scaling/diagnostic.log"
           grep -q 'AB_EXPLAIN EXPLAIN=' "$root/pool-scaling/diagnostic.log"
+          grep -q 'n=10000 completed=10000 success=10000 duplicates=0 clock_anomalies=0 .*valid_latency_samples=10000 performance_valid=true' "$root/pool-scaling/diagnostic.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
