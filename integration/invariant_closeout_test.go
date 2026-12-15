@@ -73,6 +73,7 @@ func TestInvariantRetryTerminal(t *testing.T) {
 		defer cancel()
 		j := createJob(t, ctx, s, unique(t))
 		j.Retry.MaxAttempts = 2
+		j.Retry.InitialBackoff = 200 * time.Millisecond
 		j, err := s.UpdateJob(ctx, j, j.Version)
 		if err != nil {
 			t.Fatal(err)
