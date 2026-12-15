@@ -83,3 +83,14 @@ Release checklist (all mandatory before final approval):
 - [ ] No automatic merge, no PR47 in this scope.
 
 Review scope: production lock changes and changed-file inventory reviewed, not a line-by-line independent review of every benchmark/test/workflow. Remaining review and release checks are open.
+
+
+### Release Gate launch
+
+Closeout 552239b: 7/7 automatic workflows passed; integration 49500070032 observed both writer and claim deadlock victims, weighted test 0.18s, two-manager Allow/Forbid 0.09/0.08s, Claim/Recovery barrier 0.02s. PR45 exact head 36d8a13 independently verified 7/7 successful workflows (integration 49471752262). Both PRs remain open.
+
+Three full performance workflows now support explicit pull_request labeled event release-perf, restricted to same-repository head, with checkout pinned to event head SHA. Ordinary synchronize events do not launch these workloads. Manual dispatch remains available where GitHub permits. Run all three on the same candidate and verify artifact provenance before acceptance.
+
+Release review: weighted deadlock victim selection is heuristic and can cause CI failure on different server versions; lock wait observation is table-level, not exact session attribution. Commit fault wrapper is semantic injection, not network failure. Performance comparisons use shared sql.DB, synthetic handlers and fresh schemas; do not infer production capacity or exactly-once effects. No performance thresholds are waived. Final D1, clock and lease gate evidence must be checked against original release requirements, not substituted with smoke results.
+
+Rollback plan: before merge leave both PRs open; after combined merge, revert PR46 first, then PR45 if needed, using reviewed revert PRs and CI. No schema migration is required by these two SQL changes. Quiesce affected workers if correctness incident requires it; reconcile claimed/lost executions before any manual replay. Never replay ambiguous side effects automatically. Owner approval required for each merge or revert.
