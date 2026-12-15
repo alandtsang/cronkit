@@ -21,3 +21,12 @@ C11 restart/backlog/isolation evidence still to audit.
 C12 Go 1.19 and existing CI; full compatibility audit pending.
 
 CL14 initial report only. No claim of complete acceptance. Need CI logs, targeted concurrent matched latency experiment, actual isolated provider clock fault harness (including Redis), scheduler replay, fault/invariant review and mitigation design. Never modify host clock. Preserve raw wall timestamps; use monotonic local durations, do not treat monotonic time as shared clock. Fencing only protects external resources that enforce it. Joint merge and release remain NO-GO.
+
+## CLR-2 implementation
+CLR-1 5dd3ecf: seven checks passed, integration run 49534283145. Sequential P99 ms heartbeat 1.518, enqueue 2.853, claim 3.822, complete 2.435, renew 2.151, empty recovery 0.858.
+- T01–05: unprivileged disposable MySQL and Redis containers, LD_PRELOAD test-only realtime offset shim, independent offsets bounded +/-600s, monotonic clocks untouched. Verify SQL UTC_TIMESTAMP and Redis TIME against unmodified Go process on every step; failure is a test failure, not a pass. This is provider process wall-clock injection, not kernel/NTP fault or proof that every internal clock source is intercepted. Image ABI compatibility and provider behavior pending CI. No production use.
+- T06: ten expired-claim races, concurrent renew/complete/recover, final lost state; SKIP LOCKED may require subsequent recovery. Does not cover every live-lease interleaving.
+- T07: replay nominal scheduled slots through actual dedup and enqueue; not a running scheduler clock rollback.
+- T08: stale owner after Redis takeover and MySQL recovery; no actual worker process pause yet.
+- T09: four matched runs A D D A, PR44 c6d33f9 baseline, current candidate, fresh Compose volumes, 400 tasks/run, four workers, 100 heartbeat and recovery calls. Enqueue is prefill, recovery is empty scan, not D1 Demo. No explicit proof all heartbeat samples overlap active claims; no external effects guarantee. Compare only same runner. Fail on any operation error or sample-count mismatch. DC04 pending results and scope review.
+- T10: initial report, pending CI and risk review. Forward jump can expire a lease early, backward jump can prolong it; independent provider clocks can diverge. Stale token checks cannot fence arbitrary external side effects. Do not adjust host clock, do not clamp persisted timestamps. No merge or release approval.
