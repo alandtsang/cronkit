@@ -28,6 +28,8 @@ jobs:
           cp go.mod "$modfile"
           cp go.sum "$RUNNER_TEMP/cronkit-acceptance.sum"
           go mod edit -modfile="$modfile" -require=github.com/go-sql-driver/mysql@v1.7.1
+          printf 'package cronkit\nimport _ "github.com/go-sql-driver/mysql"\n' > scheduler_acceptance_driver_test.go
+          trap 'rm -f scheduler_acceptance_driver_test.go' EXIT
           go test -mod=mod -modfile="$modfile" -tags=cronkit_mysql_acceptance -race -count=1 -v -timeout=30s -run '^TestSchedulerMySQLReconcileRollback
       - if: always()
         run: docker compose -f integration/compose.yaml down -v
