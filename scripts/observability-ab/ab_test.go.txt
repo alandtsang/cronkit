@@ -1,0 +1,55 @@
+package integration
+import (
+ "context"
+ "fmt"
+ "os"
+ "sort"
+ "strconv"
+ "sync"
+ "testing"
+ "time"
+ "github.com/alandtsang/cronkit"
+ ml "github.com/alandtsang/cronkit/locker/mysql"
+ "github.com/alandtsang/cronkit/store"
+)
+func TestTelemetryAB(t *testing.T) {
+ mode:=os.Getenv("AB_MODE")
+ n:=10000
+ if v:=os.Getenv("AB_N"); v!="" { var err error; n,err=strconv.Atoi(v); if err!=nil||n<1||n>10000 { t.Fatal("invalid AB_N") } }
+ db,_:=database(t); db.SetMaxOpenConns(20); db.SetMaxIdleConns(20)
+ s,err:=abStore(db,mode); if err!=nil { t.Fatal(err) }
+ defer func(){ t.Logf("drops=%d",abFinish()) }()
+ ctx,cancel:=context.WithTimeout(context.Background(),12*time.Minute); defer cancel()
+ ns:=unique(t)
+ l,err:=ml.New(db); if err!=nil { t.Fatal(err) }
+ var managers []*cronkit.DurableManager
+ defer func(){ for _,m:=range managers { c,stop:=context.WithTimeout(context.Background(),35*time.Second); if err:=m.Shutdown(c);err!=nil {t.Error(err)};stop() } }()
+ for i:=0;i<2;i++ {
+ m,err:=abManager(cronkit.DurableOptions{Store:s,Locker:l,Namespace:ns,InstanceID:unique(t),Workers:4,PollInterval:time.Second,LeaseTTL:30*time.Second});if err!=nil {t.Fatal(err)}
+ if err=m.Register(ctx,cronkit.JobDefinition{Name:"job",Schedule:"0 0 1 1 *",Timezone:"UTC",Enabled:true,Concurrency:cronkit.Allow,Handler:func(ctx context.Context)error{return ctx.Err()}});err!=nil{t.Fatal(err)}
+ managers=append(managers,m)
+ }
+ j,err:=s.GetJob(ctx,store.JobKey{Namespace:ns,Name:"job"});if err!=nil{t.Fatal(err)}
+ work:=make(chan int,n); for i:=0;i<n;i++{work<-i};close(work)
+ latency:=make([]time.Duration,n); var wg sync.WaitGroup
+ start:=time.Now()
+ for k:=0;k<20;k++{wg.Add(1);go func(){defer wg.Done();for i:=range work{
+ id:=fmt.Sprintf("%s-%d",ns,i); key,err:=store.ManualDedupKey(j.Key,id);if err!=nil{t.Error(err);return}
+ at:=time.Now(); tr,err:=s.Enqueue(ctx,store.Trigger{ID:id,Job:j.Key,Type:store.Manual,DedupKey:key,ConfigVersion:j.Version});latency[i]=time.Since(at)
+ if err!=nil||tr.ID!=id{t.Errorf("enqueue %s: %v",id,err);return}
+ }}()}
+ wg.Wait(); producer:=time.Since(start);if t.Failed(){return}
+ for _,m:=range managers{if err:=m.Start(ctx);err!=nil{t.Fatal(err)}}
+ for {
+ var count int
+ if err:=db.QueryRowContext(ctx,"SELECT COUNT(*) FROM cron_executions WHERE namespace=? AND state='success'",ns).Scan(&count);err!=nil{t.Fatal(err)}
+ if count==n{break};select{case <-ctx.Done():t.Fatal(ctx.Err());case <-time.After(250*time.Millisecond):}
+ }
+ rows,err:=db.QueryContext(ctx,"SELECT trigger_id,started_at,finished_at FROM cron_executions WHERE namespace=?",ns);if err!=nil{t.Fatal(err)};defer rows.Close()
+ seen:=map[string]bool{};var first,last time.Time;var attempts []time.Duration
+ for rows.Next(){var id string;var a,z time.Time;if err:=rows.Scan(&id,&a,&z);err!=nil{t.Fatal(err)};if seen[id]||z.Before(a){t.Fatal("invalid execution",id)};seen[id]=true; if first.IsZero()||a.Before(first){first=a};if z.After(last){last=z};attempts=append(attempts,z.Sub(a))}
+ if err:=rows.Err();err!=nil{t.Fatal(err)};for i:=0;i<n;i++{if !seen[fmt.Sprintf("%s-%d",ns,i)]{t.Fatal("missing execution",i)}};if len(seen)!=n{t.Fatal("unexpected executions")}
+ sort.Slice(latency,func(i,j int)bool{return latency[i]<latency[j]});sort.Slice(attempts,func(i,j int)bool{return attempts[i]<attempts[j]})
+ p:=(99*n+99)/100-1
+ t.Logf("AB mode=%s n=%d producer_tps=%.2f consumer_tps=%.2f producer_p99=%s attempt_p99=%s",mode,n,float64(n)/producer.Seconds(),float64(n)/last.Sub(first).Seconds(),latency[p],attempts[p])
+}

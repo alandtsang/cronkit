@@ -118,8 +118,10 @@ func (s *Store) transactionOnce(ctx context.Context, fn func(*sql.Tx) error, ret
 		if rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
 			result = "rollback_error"
 		}
-		if retry != nil && s.deadlock != nil && (rollbackErr == nil || errors.Is(rollbackErr, sql.ErrTxDone)) && s.deadlock(err) {
-			*retry = true
+		if (retry != nil || s.observer != nil) && s.deadlock != nil && (rollbackErr == nil || errors.Is(rollbackErr, sql.ErrTxDone)) && s.deadlock(err) {
+			if retry != nil {
+				*retry = true
+			}
 			result = "deadlock"
 		}
 		return err

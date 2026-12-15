@@ -1,0 +1,14 @@
+package integration
+import (
+ "database/sql"
+ "github.com/alandtsang/cronkit"
+ ms "github.com/alandtsang/cronkit/store/mysql"
+ driver "github.com/go-sql-driver/mysql"
+ "errors"
+)
+func abStore(db *sql.DB, mode string) (*ms.Store, error) {
+ return ms.NewWithDeadlockClassifier(db, abClassifier)
+}
+func abClassifier(err error) bool { var e *driver.MySQLError; return errors.As(err,&e)&&e.Number==1213 }
+func abManager(o cronkit.DurableOptions) (*cronkit.DurableManager,error) { return cronkit.NewDurable(o) }
+func abFinish() uint64 { return 0 }

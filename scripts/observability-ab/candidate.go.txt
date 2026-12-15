@@ -1,0 +1,23 @@
+package integration
+import (
+ "database/sql"
+ "github.com/alandtsang/cronkit"
+ "github.com/alandtsang/cronkit/observe"
+ ms "github.com/alandtsang/cronkit/store/mysql"
+ driver "github.com/go-sql-driver/mysql"
+ "errors"
+)
+var abSink *observe.Sink
+var abStop, abDone chan struct{}
+func abClassifier(err error) bool { var e *driver.MySQLError; return errors.As(err,&e)&&e.Number==1213 }
+func abStore(db *sql.DB, mode string) (*ms.Store,error) {
+ if mode!="C" { return ms.NewWithDeadlockClassifier(db,abClassifier) }
+ abSink=observe.New(4096)
+ abStop=make(chan struct{}); abDone=make(chan struct{})
+ go func(){ defer close(abDone); for { select { case <-abStop: return; case <-abSink.Events(): } } }()
+ return ms.NewObserved(db,abClassifier,abSink)
+}
+func abManager(o cronkit.DurableOptions) (*cronkit.DurableManager,error) {
+ if abSink==nil { return cronkit.NewDurable(o) }; return cronkit.NewDurableObserved(o,abSink)
+}
+func abFinish() uint64 { if abSink==nil { return 0 }; close(abStop); <-abDone; return abSink.Dropped() }
