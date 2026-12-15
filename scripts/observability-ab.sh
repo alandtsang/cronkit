@@ -29,19 +29,7 @@ for round in $(seq 1 "${AB_REPEAT:-3}"); do
   for mode in $order; do
     dir=candidate
     if [[ "$mode" == A ]]; then dir=base; fi
-    if (cd "$tmp/$dir/integration" && AB_MODE="$mode" go test -count=1 -timeout=15m -v -run '^TestTelemetryAB | tee "$out/$round-$mode.log"; then
-      metrics=$(grep "AB mode=" "$out/$round-$mode.log" | tail -1)
-      status=valid
-      if [[ "$metrics" != *"performance_valid=true"* ]]; then status=contaminated; fi
-      printf "%s\t%s\t%s\t%s\n" "$round" "$mode" "$status" "$metrics" >> "$out/summary.tsv"
-    else
-      printf "%s\t%s\tfailed\tsee log\n" "$round" "$mode" >> "$out/summary.tsv"
-      exit 1
-    fi
-  done
-done
-echo "Reports: $out"
- .) | tee "$out/$round-$mode.log"; then
+    if (cd "$tmp/$dir/integration" && AB_MODE="$mode" go test -count=1 -timeout=15m -v -run '^TestTelemetryAB$' .) | tee "$out/$round-$mode.log"; then
       metrics=$(grep "AB mode=" "$out/$round-$mode.log" | tail -1)
       status=valid
       if [[ "$metrics" != *"performance_valid=true"* ]]; then status=contaminated; fi
