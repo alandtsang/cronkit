@@ -5,3 +5,45 @@ Stacked on PR45 36d8a131825e89187bbd98bec2d75a98baed98ec. Only change Claim job 
 Factorial A=PR44 X/X, B=PR45 S/X, C=job-only X/S (temporary worktree patch), D=combined S/S. Observer disabled in all modes. Four balanced Williams orders, 1000 tasks each, 16000 timed tasks, separate 4000 diagnostic tasks with 20ms sampling of Performance Schema wait edges grouped by table and lock modes. Samples are repeated observations, not unique waits or elapsed lock time. No sampling in timed runs. Raw logs and source variants archived. Fresh schemas, same pool20 and two managers x four workers. Global status deltas and exact execution checks retained. CI results pending, no formal D1 equivalence.
 
 Decision: compare C/A, B/A, D/A, D/C and D/B; do not assume both optimizations beneficial. Keep PR45 unmerged. Config and claim-first barrier tests in this PR; real server deadlock/network ambiguity and formal RC gates retained.
+
+
+## Final acceptance evidence (2026-12-15)
+
+Verified head 8379e233271a6428219d17c8ae3ee08938184b07: all ten workflows passed. PR45 and PR46 remain unmerged.
+
+| Experiment | Tasks | Evidence |
+| --- | ---: | --- |
+| Factorial, 10k per run | 200000 | https://github.com/alandtsang/cronkit/actions/runs/49475708482 |
+| Worker scaling | 280000 | https://github.com/alandtsang/cronkit/actions/runs/49479113336 |
+| Pool scaling and separate plan diagnostics | 510000 | https://github.com/alandtsang/cronkit/actions/runs/49484704287 |
+
+All 990000 tasks in these selected runs succeeded, with no duplicate execution records or detected clock anomalies. This is workload-specific evidence, not an exactly-once guarantee for external handler side effects.
+
+Factorial median consumer TPS A/B/C/D: 225.660/226.085/287.565/356.810. Combined versus baseline: +58.12% TPS, attempt P99 30.922 to 18.146 ms, row waits 30003.5 to 10.5. Global counters are not per-query attribution.
+
+Pool experiment: 4 repeats per configuration, shared sql.DB across managers, 20 producers, no-op handler. Median consumer TPS:
+
+| Managers x workers | 20 | 32 | 48 | 64 |
+| --- | ---: | ---: | ---: | ---: |
+| 2 x 8 | 699.52 | 711.98 | 748.61 | 749.16 |
+| 4 x 8 | 709.02 | 717.62 | 751.11 | 715.23 |
+| 8 x 4 | 726.21 | 752.89 | 727.63 | 750.97 |
+
+Pool 20 had zero consumer pool waits at 16 workers; pool 48 was the smallest tested capacity with zero waits at 32 workers. Pool 64 offered no consistent extra benefit. These are starting points for load testing, not production defaults. Size per shared pool, account for other DB users and aggregate connections across processes; monitor DBStats WaitCount/WaitDuration deltas, throughput, tail latency and server resources. Do not override caller-owned pool settings.
+
+Representative EXPLAIN (2 x 8): ix_claim, ref, namespace/state, no filesort, estimated 4994 examined, 6 produced. Estimates are not actual scans; LIMIT 1 can terminate early. No CPU evidence or actual per-statement scan attribution yet. Query/index changes belong in a separate PR.
+
+### Release checklist
+
+- F01: complete all job read/write paths and lock order audit (open).
+- F02: actual Claim-first job writer barrier (open; raw shared-lock proxy passed).
+- F03: job mutation API concurrency (partial; raw SQL writer-first tests passed).
+- F04: Allow/Skip/Delay targeted regression (open).
+- F05: real InnoDB deadlock test submitted; CI evidence required.
+- F06: commit ambiguity and atomicity (open; distinguish injected driver error from actual network ambiguity).
+- F07: heartbeat/draining/recovery targeted regression (partial).
+- F08: pool tuning guidance above (submitted).
+- F09: performance evidence summary above (submitted; final safety evidence pending).
+- F10: joint review and formal release gates (open).
+
+Do not merge either PR until P0 gates and formal RC gates are reviewed. Merge PR45 first, retarget PR46 to main, inspect resulting diff and rerun CI before manual merge. No automatic retry or production behavior change in final acceptance.
