@@ -59,9 +59,10 @@ func (s *Store) Enqueue(ctx context.Context, t store.Trigger) (out store.Trigger
 	if err := validateTrigger(t); err != nil {
 		return out, err
 	}
-	err = s.transaction(ctx, func(tx *sql.Tx) error {
-		// Serialize enqueue and configuration changes for this job.
-		j, err := scanJob(tx.QueryRowContext(ctx, "SELECT "+jobColumns+" FROM cron_jobs WHERE namespace = ? AND job_name = ? FOR UPDATE", t.Job.Namespace, t.Job.Name))
+	err = s.retryTransaction(ctx, func(tx *sql.Tx) error {
+		out = store.Trigger{}
+		// Shared admission lock excludes configuration writers, not producers.
+		j, err := scanJob(tx.QueryRowContext(ctx, "SELECT "+jobColumns+" FROM cron_jobs WHERE namespace = ? AND job_name = ? FOR SHARE", t.Job.Namespace, t.Job.Name))
 		if err != nil {
 			return err
 		}
@@ -86,13 +87,24 @@ func (s *Store) Enqueue(ctx context.Context, t store.Trigger) (out store.Trigger
 		if !t.ScheduledAt.IsZero() {
 			scheduled = t.ScheduledAt.UTC()
 		}
-		_, err = tx.ExecContext(ctx, "INSERT INTO cron_triggers (id, namespace, job_name, trigger_type, state, dedup_key, config_version, requested_by, target_instance, scheduled_at, available_at, created_at, attempt) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 0)", t.ID, t.Job.Namespace, t.Job.Name, t.Type, t.DedupKey, t.ConfigVersion, t.RequestedBy, t.TargetInstance, scheduled)
+		_, err = tx.ExecContext(ctx, "INSERT INTO cron_triggers (id, namespace, job_name, trigger_type, state, dedup_key, config_version, requested_by, target_instance, scheduled_at, available_at, created_at, attempt) VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6), 0) ON DUPLICATE KEY UPDATE id = id", t.ID, t.Job.Namespace, t.Job.Name, t.Type, t.DedupKey, t.ConfigVersion, t.RequestedBy, t.TargetInstance, scheduled)
 		if err != nil {
 			return dbError(err)
 		}
-		c, err := scanClaim(tx.QueryRowContext(ctx, "SELECT "+triggerColumns+" FROM cron_triggers WHERE id = ?", t.ID))
+		// A concurrent insert may win either unique constraint. Resolve by
+		// namespace/dedup, never by the caller's globally unique ID alone.
+		c, err := scanClaim(tx.QueryRowContext(ctx, "SELECT "+triggerColumns+" FROM cron_triggers WHERE namespace = ? AND dedup_key = ?", t.Job.Namespace, t.DedupKey))
+		if errors.Is(err, store.ErrNotFound) {
+			return store.ErrConflict
+		}
+		if err != nil {
+			return err
+		}
+		if !sameRequest(c.Trigger, t) {
+			return store.ErrConflict
+		}
 		out = c.Trigger
-		return err
+		return nil
 	})
 	return out, err
 }

@@ -1,0 +1,33 @@
+name: Enqueue performance comparison
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.19.13'
+          cache: false
+      - run: bash -n scripts/observability-ab.sh
+      - run: docker compose -f integration/compose.yaml up -d --wait
+      - run: bash scripts/observability-ab.sh
+        env:
+          CRONKIT_MYSQL_DSN: 'root:cronkit-test@tcp(127.0.0.1:13306)/cronkit?parseTime=true&loc=UTC'
+          BASE_REF: '2c0057b9826cd8bc1d80197501b117af4fe5e59a'
+          AB_N: '300'
+          AB_REPEAT: '2'
+          AB_OUTPUT: enqueue-perf
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: enqueue-perf
+          path: enqueue-perf
+      - if: always()
+        run: docker compose -f integration/compose.yaml down -v
