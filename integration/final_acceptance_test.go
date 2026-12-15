@@ -201,3 +201,65 @@ func TestFinalRecoveryAndDraining(t *testing.T) {
 		t.Fatal(tr, err)
 	}
 }
+
+func TestFinalPauseResumeVersion(t *testing.T) {
+	_, s := database(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	j := createJob(t, ctx, s, unique(t))
+	i := store.Instance{Namespace: j.Key.Namespace, ID: unique(t), State: store.Online, Jobs: []string{j.Key.Name}}
+	if err := s.RegisterInstance(ctx, i); err != nil {
+		t.Fatal(err)
+	}
+	old := unique(t)
+	if _, err := s.Enqueue(ctx, store.Trigger{ID: old, Job: j.Key, Type: store.Manual, DedupKey: "m:" + old, ConfigVersion: j.Version}); err != nil {
+		t.Fatal(err)
+	}
+	j.Enabled = false
+	paused, err := s.UpdateJob(ctx, j, j.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := unique(t)
+	if _, err := s.Enqueue(ctx, store.Trigger{ID: id, Job: j.Key, Type: store.Manual, DedupKey: "m:" + id, ConfigVersion: paused.Version}); !errors.Is(err, store.ErrJobDisabled) {
+		t.Fatal(err)
+	}
+	paused.Enabled = true
+	resumed, err := s.UpdateJob(ctx, paused, paused.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := store.ClaimRequest{Namespace: i.Namespace, InstanceID: i.ID, Jobs: i.Jobs, TTL: time.Minute}
+	if _, err := s.Claim(ctx, req); !errors.Is(err, store.ErrNoWork) {
+		t.Fatal(err)
+	}
+	tr, err := s.GetTrigger(ctx, i.Namespace, old)
+	if err != nil || tr.State != store.Cancelled {
+		t.Fatal(tr, err)
+	}
+	if _, err := s.Enqueue(ctx, store.Trigger{ID: id, Job: j.Key, Type: store.Manual, DedupKey: "m:" + id, ConfigVersion: resumed.Version}); err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.Claim(ctx, req)
+	if err != nil || c.Trigger.ID != id {
+		t.Fatal(c, err)
+	}
+}
+
+func TestFinalDurableQueueRejected(t *testing.T) {
+	db, s := database(t)
+	l, err := ml.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	m, err := cronkit.NewDurable(cronkit.DurableOptions{Store: s, Locker: l, Namespace: unique(t), InstanceID: unique(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = m.Register(ctx, cronkit.JobDefinition{Name: "job", Schedule: "0 0 1 1 *", Enabled: true, Concurrency: cronkit.Queue, Handler: func(context.Context) error { return nil }})
+	if !errors.Is(err, store.ErrInvalid) {
+		t.Fatal(err)
+	}
+}
