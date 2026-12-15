@@ -26,3 +26,23 @@ Producer waits zero and rows read 600 in all six runs. C received 3043 events ea
 Add writer-first real MySQL barrier: uncommitted draining update blocks Claim, after commit Claim returns no work and leaves pending trigger/no execution. This uses raw SQL writer and bounded timing, not exhaustive interleaving proof. Add Claim-specific deterministic driver faults at execution insert and commit; verify single transaction, no classifier invocation, rollback on insert error, no automatic retry on commit ambiguity. Not a real network fault or server deadlock. Actual claim-first barrier still requires direct lock-wait evidence.
 
 Increase comparison to 1000 tasks per mode, three repetitions (9000 total), same baseline and topology. Repeat CI evidence before deciding merge; retain all formal RC gates. No runtime changes in Phase 2.
+
+## Phase 2 measured evidence and decision
+
+Head e556fba: all nine workflows successful. Integration 49470724914: writer-first 0.13s, shared barrier 0.13s, concurrent heartbeat 0.88s. Performance 49470725367: 9000/9000 successful, zero duplicates, zero detected clock anomalies.
+
+| Round | Mode | Producer TPS | Consumer TPS | Observed TPS | Producer P99 ms | Attempt P99 ms | Consumer waits | Consumer wait ms | Consumer rows read |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+|1|A|1584.34|272.15|265.19|53.799055|35.308|3000|19074|19073|
+|1|B|1687.61|286.28|282.99|31.182648|28.750|1997|18168|18414|
+|1|C|1809.84|285.47|283.96|36.089422|33.237|1976|17883|18960|
+|2|C|1689.97|273.39|265.11|42.925931|41.020|1980|18773|19124|
+|2|B|1960.58|294.14|283.93|34.932562|31.028|1979|17025|18646|
+|2|A|1865.97|311.46|305.78|46.344597|25.524|3000|16050|18221|
+|3|A|1855.70|313.79|305.96|35.879333|25.351|3001|16011|18141|
+|3|B|1863.24|302.93|284.11|30.207567|21.606|1978|16860|18996|
+|3|C|1825.48|316.75|305.46|23.276547|19.664|1991|15941|18189|
+
+Producer waits zero and rows read 2000 each run. C received 10045 events each, zero drops. A/B/C medians consumer TPS 311.46/294.14/285.47, attempt P99 25.524/28.750/33.237 ms, consumer waits 3000/1979/1980, wait ms 16050/17025/17883. B/A consumer TPS -5.56%, attempt P99 +12.64%, waits -34.03%, wait time +6.07%. C/A TPS -8.35%, attempt P99 +30.22%. C/B TPS -2.95%, attempt P99 +15.61%; no causal attribution. Across both phases 10800 successful tasks. Wait count reduction reproducible, throughput gain not established, tail regression remains. Global counters do not identify lock table; job lock contention redistribution is a hypothesis. B always middle, short CI workloads, no formal D1 equivalence.
+
+Recommendation: hold PR45 pending owner decision and stacked PR46 evaluation against PR44 and PR45, with job-only and combined variants where practical, balanced order, lock-wait table evidence and direct claim-first lifecycle barrier. Preserve existing release gates; no waiver. Driver fault simulation does not establish real server deadlock or network commit durability. No automatic merge.
