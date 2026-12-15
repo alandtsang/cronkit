@@ -1,0 +1,24 @@
+# PR45/46 final sign-off — 2026-12-15
+
+Decision: NO-GO for merge under the agreed joint gate; NO-GO for v0.4.0 release. GO for retaining the combined lock candidate for further acceptance. No merge or tag authorized.
+
+Evidence candidate a4fb91f7a115d67d75a2e3d714bc067066c34937, PR45 base 36d8a131825e89187bbd98bec2d75a98baed98ec. PR46 10/10 CI, PR45 7/7 previously verified. Both open and mergeable at inspection. This report is a documentation-only successor, not a new measured candidate.
+
+## Final replay
+- Matrix 49502523793: 200000 tasks; artifact 16862266691.
+- Worker scaling 49502524064: 280000 tasks; seven artifacts.
+- Pool scaling 49502523923: 510000 tasks; three artifacts.
+- All 99 logged runs: 10000 completed/success each, zero duplicate records and detected negative durations, 990000 valid latency samples. Artifact metadata for all eleven artifacts matches candidate SHA; archives not independently unpacked. Artifacts expire 2027-03-15. Preserve before expiration.
+- Matrix medians A/B/C/D consumer TPS 168.130/211.130/244.105/328.980; producer TPS 1310.280/1327.445/1262.695/1332.665; attempt P99 ms 203.317/99.546/92.409/125.868; waits 30000/19943/10011/14.5; wait ms 335901.5/259861/153547.5/391; rows read 1282474/991487/929219/701998. D producer P99 median 113.088 ms (four timed runs). D vs A +95.67% TPS, -38.09% P99, -99.95% waits.
+- Worker A/D medians: 1:1 111.545/111.55; 1:4 355.26/399.50; 2:4 212.165/383.01; 2:8 255.495/450.325; 4:4 395.005/823.955; 4:8 186.92/391.585; 8:4 224.265/418.56.
+- Pool wait medians for 20/32/48/64: 2:8 0/0/0/0; 4:8 40125.5/6930/0/0; 8:4 40109.5/5090/0/0. Pool48 smallest tested zero-wait size at 32 workers, not a production default.
+- Diagnostic samples A instance/job 9535/15753, B 114/63841, C 10189/0, D 11/0. Repeated observations, not unique waits.
+
+## G01/G02 formal gate mapping
+Sources: acceptance-plan.md, benchmark-methodology.md, performance-baseline.md, clock-reliability.md, transaction-invariants.md. D1 requires Demo v0.1.0 pinned harness, 1/10/100 jobs, 10000 noop Allow triggers, 20 producers, pool20, 2x4 workers, observer poll250ms, >=3 matched repetitions. Producer targets 300/450/500 TPS, consumer 300 each; single-job producer P99 <=150ms, attempt <=50ms. Targets proposed; misses require explicit reviewed rationale, correctness failures block release. Hosted runner diagnostic is not absolute SLA. Current single-job observer-disabled SDK harness is not D1. D median 125.868ms exceeds proposed target; historical D 18.146ms, A also rose 30.922 to 203.317ms. No causal attribution to code or runner established. D1 remains open. Normal clock samples do not establish controlled clock jump safety; clock-reliability P0 forward/backward jump, MySQL/Redis lease, renewal/recovery and stale owner tests remain open. Full fault matrix, resource and Demo candidate evidence incomplete. Full release also requires PR50/51 milestone acceptance per plan; do not conflate targeted PR gate with SDK release.
+
+## G03 review
+Reviewed production lock changes and transaction paths, changed-file inventory, matrix script/report, diagnostic sampler, AB harness and three workflows. No new production correctness defect established. Matrix pins refs and balances order; scaling A/D order balanced; pool Williams order balanced. All use synthetic single-job workload, shared sql.DB, fresh schemas; cross-runner absolute comparisons limited. Report validates timed matrix; diagnostic matrix relies on test assertions and logs, not same report checks. Fresh schema helper retains schemas until disposable Compose teardown: do not run against production. Sampler uses same pool and is separated from timed runs. Weighted deadlock victim selection heuristic; commit injection not real network fault; reverse lock order remains. Complete independent line-by-line review of every changed test not certified. Branch protection GET returned 403 (integration permission); rulesets list empty does not establish absence of classic protection. Owner must verify required checks and approvals. No automatic merge.
+
+## G04 decision and closure
+G01 requirements identified, formal evidence incomplete; G02 diagnostic assessment complete, D1 pending; G03 partial review, protection blocked; G04 report submitted. RG-T02–05, T07, T10 evidenced; T01/T06/T08/T09 final approval remains open. Before joint merge: run matched D1 and review target misses, close or explicitly review scope of clock/lease and fault requirements without silently waiving agreed gates, verify C01–C12 evidence and branch protection, complete review and owner approval. No unconditional repeat of 990000-task replay for this docs-only report; verify new head diff and ordinary CI. After approval merge PR45 manually, retarget PR46, inspect diff and rerun required checks, then manual PR46 merge. Rollback PR46 first then PR45 if necessary; reconcile uncertain executions, never blindly replay side effects.
