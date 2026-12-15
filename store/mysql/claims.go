@@ -40,7 +40,7 @@ func (s *Store) Claim(ctx context.Context, req store.ClaimRequest) (out store.Cl
 	noWork := false
 	err = s.transaction(ctx, func(tx *sql.Tx) error {
 		var state store.InstanceState
-		if err := tx.QueryRowContext(ctx, "SELECT state FROM cron_instances WHERE namespace = ? AND id = ? FOR UPDATE", req.Namespace, req.InstanceID).Scan(&state); err != nil {
+		if err := tx.QueryRowContext(ctx, "SELECT state FROM cron_instances WHERE namespace = ? AND id = ? FOR SHARE", req.Namespace, req.InstanceID).Scan(&state); err != nil {
 			return dbError(err)
 		}
 		if state != store.Online {
