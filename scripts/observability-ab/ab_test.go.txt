@@ -1,6 +1,9 @@
 package integration
 import (
  "context"
+ "database/sql"
+ "runtime"
+ driver "github.com/go-sql-driver/mysql"
  "fmt"
  "os"
  "sort"
@@ -16,9 +19,10 @@ func TestTelemetryAB(t *testing.T) {
  mode:=os.Getenv("AB_MODE")
  n:=10000
  if v:=os.Getenv("AB_N"); v!="" { var err error; n,err=strconv.Atoi(v); if err!=nil||n<1||n>10000 { t.Fatal("invalid AB_N") } }
+ abFreshSchema(t)
  db,_:=database(t); db.SetMaxOpenConns(20); db.SetMaxIdleConns(20)
  s,err:=abStore(db,mode); if err!=nil { t.Fatal(err) }
- defer func(){ t.Logf("drops=%d",abFinish()) }()
+ defer func(){ received,drops:=abFinish(); t.Logf("AB_EVENTS received=%d drops=%d total=%d",received,drops,received+drops) }()
  ctx,cancel:=context.WithTimeout(context.Background(),12*time.Minute); defer cancel()
  ns:=unique(t)
  t.Logf("AB namespace=%s mode=%s",ns,mode)
@@ -33,6 +37,8 @@ func TestTelemetryAB(t *testing.T) {
  j,err:=s.GetJob(ctx,store.JobKey{Namespace:ns,Name:"job"});if err!=nil{t.Fatal(err)}
  work:=make(chan int,n); for i:=0;i<n;i++{work<-i};close(work)
  latency:=make([]time.Duration,n); var wg sync.WaitGroup
+ abWarm(t,ctx,db)
+ before:=abSnapshot(t,ctx,db,"before")
  start:=time.Now()
  for k:=0;k<20;k++{wg.Add(1);go func(){defer wg.Done();for i:=range work{
  id:=fmt.Sprintf("%s-%d",ns,i); key,err:=store.ManualDedupKey(j.Key,id);if err!=nil{t.Error(err);return}
@@ -48,6 +54,8 @@ func TestTelemetryAB(t *testing.T) {
  if count==n{break};select{case <-ctx.Done():t.Fatal(ctx.Err());case <-time.After(250*time.Millisecond):}
  }
  consumerElapsed:=time.Since(consumerStart)
+ after:=abSnapshot(t,ctx,db,"after")
+ t.Logf("AB_POOL wait_count=%d wait_ns=%d",after.WaitCount-before.WaitCount,(after.WaitDuration-before.WaitDuration).Nanoseconds())
  var completed int
  if err:=db.QueryRowContext(ctx,"SELECT COUNT(*) FROM cron_triggers WHERE namespace=? AND state='completed'",ns).Scan(&completed);err!=nil||completed!=n{t.Fatalf("completed=%d expected=%d error=%v",completed,n,err)}
  rows,err:=db.QueryContext(ctx,"SELECT trigger_id,attempt,state,started_at,finished_at FROM cron_executions WHERE namespace=?",ns);if err!=nil{t.Fatal(err)};defer rows.Close()
@@ -72,4 +80,33 @@ func TestTelemetryAB(t *testing.T) {
  wallTPS:="NA"
  if last.After(first){wallTPS=fmt.Sprintf("%.2f",float64(n)/last.Sub(first).Seconds())}
  t.Logf("AB mode=%s n=%d completed=%d success=%d duplicates=0 clock_anomalies=%d anomaly_ratio=%.6f valid_latency_samples=%d performance_valid=%t producer_tps=%.2f consumer_tps=%s consumer_observed_tps=%.2f producer_p99=%s attempt_p99=%s",mode,n,completed,len(seen),anomalies,float64(anomalies)/float64(n),len(attempts),valid,float64(n)/producer.Seconds(),wallTPS,float64(n)/consumerElapsed.Seconds(),latency[p],attemptP99)
+}
+
+func abFreshSchema(t *testing.T) {
+ cfg,err:=driver.ParseDSN(os.Getenv("CRONKIT_MYSQL_DSN"));if err!=nil{t.Fatal(err)}
+ cfg.DBName=""
+ db,err:=sql.Open("mysql",cfg.FormatDSN());if err!=nil{t.Fatal(err)}
+ defer db.Close()
+ name:="cronkit_ab_"+unique(t)
+ ctx,cancel:=context.WithTimeout(context.Background(),30*time.Second);defer cancel()
+ if _,err=db.ExecContext(ctx,"CREATE DATABASE "+name);err!=nil{t.Fatalf("fresh schema requires CREATE DATABASE privilege: %v",err)}
+ cfg.DBName=name
+ t.Setenv("CRONKIT_MYSQL_DSN",cfg.FormatDSN())
+ t.Logf("AB_SCHEMA %s (retained for diagnosis)",name)
+}
+func abWarm(t *testing.T,ctx context.Context,db *sql.DB) {
+ var conns []*sql.Conn
+ defer func(){for _,c:=range conns{c.Close()}}()
+ for i:=0;i<20;i++{c,err:=db.Conn(ctx);if err!=nil{t.Fatal(err)};conns=append(conns,c);if err=c.PingContext(ctx);err!=nil{t.Fatal(err)}}
+}
+func abSnapshot(t *testing.T,ctx context.Context,db *sql.DB,phase string) sql.DBStats {
+ var m runtime.MemStats;runtime.ReadMemStats(&m)
+ t.Logf("AB_RUNTIME phase=%s heap=%d gc=%d goroutines=%d",phase,m.HeapAlloc,m.NumGC,runtime.NumGoroutine())
+ rows,err:=db.QueryContext(ctx,"SHOW GLOBAL STATUS WHERE Variable_name IN ('Innodb_row_lock_waits','Innodb_row_lock_time','Innodb_rows_read','Threads_running','Innodb_buffer_pool_reads')")
+ if err!=nil{t.Logf("AB_MYSQL unavailable: %v",err)}else{
+ defer rows.Close()
+ for rows.Next(){var k,v string;if err=rows.Scan(&k,&v);err!=nil{t.Fatal(err)};t.Logf("AB_MYSQL phase=%s %s=%s",phase,k,v)}
+ if err=rows.Err();err!=nil{t.Fatal(err)}
+ }
+ return db.Stats()
 }

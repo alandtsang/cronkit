@@ -14,11 +14,15 @@ cleanup() {
   rm -rf "$tmp"
 }
 trap cleanup EXIT
+for template in "$root"/scripts/observability-ab/*.go.txt; do gofmt "$template" >/dev/null; done
 git -C "$root" worktree add --detach "$tmp/base" "$base"
 git -C "$root" worktree add --detach "$tmp/candidate" "$candidate"
 for dir in base candidate; do
   cp "$root/scripts/observability-ab/ab_test.go.txt" "$tmp/$dir/integration/ab_test.go"
   cp "$root/scripts/observability-ab/$dir.go.txt" "$tmp/$dir/integration/ab_mode_test.go"
+done
+for dir in base candidate; do
+  (cd "$tmp/$dir/integration" && go test -run '^$' .)
 done
 printf 'base=%s\ncandidate=%s\n' "$base" "$candidate" > "$out/refs.txt"
 echo "Reports: $out"
@@ -31,6 +35,8 @@ for round in $(seq 1 "${AB_REPEAT:-3}"); do
     if [[ "$mode" == A ]]; then dir=base; fi
     if (cd "$tmp/$dir/integration" && AB_MODE="$mode" go test -count=1 -timeout=15m -v -run '^TestTelemetryAB$' .) | tee "$out/$round-$mode.log"; then
       metrics=$(grep "AB mode=" "$out/$round-$mode.log" | tail -1)
+      events=$(grep "AB_EVENTS " "$out/$round-$mode.log" | tail -1)
+      metrics="$metrics $events"
       status=valid
       if [[ "$metrics" != *"performance_valid=true"* ]]; then status=contaminated; fi
       printf "%s\t%s\t%s\t%s\n" "$round" "$mode" "$status" "$metrics" >> "$out/summary.tsv"
@@ -40,4 +46,5 @@ for round in $(seq 1 "${AB_REPEAT:-3}"); do
     fi
   done
 done
+python3 "$root/scripts/observability-ab/report.py" "$out/summary.tsv" | tee "$out/comparison.txt"
 echo "Reports: $out"
