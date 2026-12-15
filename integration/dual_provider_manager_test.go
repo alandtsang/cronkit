@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -33,6 +34,8 @@ func TestDualProviderManager(t *testing.T) {
 			entered := make(chan struct{})
 			cancelled := make(chan struct{})
 			release := make(chan struct{})
+			var releaseOnce sync.Once
+			unblock := func() { releaseOnce.Do(func() { close(release) }) }
 			m, err := cronkit.NewDurable(cronkit.DurableOptions{Store: s, Locker: l, Namespace: ns, InstanceID: unique(t), Workers: 1, PollInterval: 20 * time.Millisecond, LeaseTTL: 3 * time.Second, RecoveryInterval: time.Hour})
 			if err != nil {
 				t.Fatal(err)
@@ -50,7 +53,7 @@ func TestDualProviderManager(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() {
-				close(release)
+				unblock()
 				stop, done := context.WithTimeout(context.Background(), 5*time.Second)
 				defer done()
 				if err := m.Shutdown(stop); err != nil {
@@ -97,8 +100,19 @@ func TestDualProviderManager(t *testing.T) {
 			case <-ctx.Done():
 				t.Fatal("handler not cancelled", ctx.Err())
 			}
-			// The handler is deliberately still blocked after cancellation.
-			// Recovery must eventually consume the abandoned claim.
+			// Claim renewal intentionally continues while the handler is running.
+			// Let the cancelled handler return and wait for finalization/renewers
+			// to stop before requiring recovery of the abandoned claim.
+			t.Log("handler cancellation observed; releasing handler")
+			unblock()
+			if err := m.Shutdown(ctx); err != nil {
+				t.Fatal("shutdown after lease loss", err)
+			}
+			pageBefore, err := s.ListExecutions(ctx, store.ExecutionQuery{Namespace: ns})
+			if err != nil || len(pageBefore.Items) != 1 || pageBefore.Items[0].State != store.ExecutionRunning {
+				t.Fatal("unexpected finalization before recovery", pageBefore, err)
+			}
+			t.Log("handler returned; execution remains running before recovery")
 			for {
 				n, err := s.RecoverExpired(ctx, ns, 10)
 				if err != nil {
