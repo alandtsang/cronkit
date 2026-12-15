@@ -28,7 +28,7 @@ func TestFinalDurableConcurrency(t *testing.T) {
 			ns := unique(t)
 			entered := make(chan struct{}, 2)
 			release := make(chan struct{})
-			m, err := cronkit.NewDurable(cronkit.DurableOptions{Store: s, Locker: l, Namespace: ns, InstanceID: unique(t), Workers: 2, PollInterval: 10 * time.Millisecond, LeaseTTL: 6 * time.Second})
+			m, err := cronkit.NewDurable(cronkit.DurableOptions{Store: s, Locker: l, Namespace: ns, InstanceID: unique(t), Workers: 1, PollInterval: 10 * time.Millisecond, LeaseTTL: 6 * time.Second})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -65,7 +65,24 @@ func TestFinalDurableConcurrency(t *testing.T) {
 			case <-ctx.Done():
 				t.Fatal(ctx.Err())
 			}
-			if _, err := m.Trigger(ctx, "job", "second"); err != nil {
+			other, err := cronkit.NewDurable(cronkit.DurableOptions{Store: s, Locker: l, Namespace: ns, InstanceID: unique(t), Workers: 1, PollInterval: 10 * time.Millisecond, LeaseTTL: 6 * time.Second})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := other.Register(ctx, d); err != nil {
+				t.Fatal(err)
+			}
+			if err := other.Start(ctx); err != nil {
+				t.Fatal(err)
+			}
+			defer func() {
+				stop, done := context.WithTimeout(context.Background(), 10*time.Second)
+				defer done()
+				if err := other.Shutdown(stop); err != nil {
+					t.Error(err)
+				}
+			}()
+			if _, err := other.Trigger(ctx, "job", "second"); err != nil {
 				t.Fatal(err)
 			}
 			if allow {
@@ -261,5 +278,73 @@ func TestFinalDurableQueueRejected(t *testing.T) {
 	err = m.Register(ctx, cronkit.JobDefinition{Name: "job", Schedule: "0 0 1 1 *", Enabled: true, Concurrency: cronkit.Queue, Handler: func(context.Context) error { return nil }})
 	if !errors.Is(err, store.ErrInvalid) {
 		t.Fatal(err)
+	}
+}
+
+func TestFinalClaimRecoveryBarrier(t *testing.T) {
+	db, s := database(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	j := createJob(t, ctx, s, unique(t))
+	i := store.Instance{Namespace: j.Key.Namespace, ID: unique(t), State: store.Online, Jobs: []string{j.Key.Name}}
+	if err := s.RegisterInstance(ctx, i); err != nil {
+		t.Fatal(err)
+	}
+	id := unique(t)
+	if _, err := s.Enqueue(ctx, store.Trigger{ID: id, Job: j.Key, Type: store.Manual, DedupKey: "m:" + id, ConfigVersion: j.Version}); err != nil {
+		t.Fatal(err)
+	}
+	entered, release := make(chan struct{}), make(chan struct{})
+	fault := claimCommitStore(t, func() error {
+		close(entered)
+		select {
+		case <-release:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}, false)
+	req := store.ClaimRequest{Namespace: i.Namespace, InstanceID: i.ID, Jobs: i.Jobs, TTL: time.Minute}
+	type result struct {
+		c   store.Claim
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		c, err := fault.Claim(ctx, req)
+		done <- result{c, err}
+	}()
+	select {
+	case <-entered:
+	case r := <-done:
+		t.Fatal("claim exited before barrier", r.err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if n, err := s.RecoverExpired(ctx, i.Namespace, 100); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+	close(release)
+	var r result
+	select {
+	case r = <-done:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if r.err != nil || r.c.Trigger.ID != id {
+		t.Fatal(r.c, r.err)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE cron_triggers SET lease_until=TIMESTAMPADD(SECOND,-1,UTC_TIMESTAMP(6)) WHERE id=?", id); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.RecoverExpired(ctx, i.Namespace, 100); err != nil || n != 1 {
+		t.Fatal(n, err)
+	}
+	if _, err := s.Claim(ctx, req); !errors.Is(err, store.ErrNoWork) {
+		t.Fatal(err)
+	}
+	e, err := s.GetExecution(ctx, i.Namespace, r.c.Execution.ID)
+	if err != nil || e.State != store.ExecutionLost {
+		t.Fatal(e, err)
 	}
 }
