@@ -34,22 +34,8 @@ jobs:
           CRONKIT_CLOCKFAULT_DIR: ${{ github.workspace }}/integration/clockfault
         run: |
           set -o pipefail
-          go test -mod=mod -race -count=1 -v -timeout=3m -run '^(TestProviderClockFault|TestClockPausedWorker|TestClockExternalFence|TestDualProviderManager)
+          go test -mod=mod -race -count=1 -v -timeout=3m -run '^(TestProviderClockFault|TestClockPausedWorker|TestClockExternalFence|TestDualProviderManager)$' . | tee provider-clock.log
           for test in TestProviderClockFault TestClockPausedWorker TestClockExternalFence TestDualProviderManager; do
-            grep -q -- "--- PASS: $test " provider-clock.log
-          done
-      - if: always()
-        working-directory: integration/clockfault
-        run: docker compose logs --no-color
-      - if: always()
-        working-directory: integration/clockfault
-        run: docker compose down -v
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: provider-clock
-          path: integration/provider-clock.log . | tee provider-clock.log
-          for test in TestProviderClockFault TestClockPausedWorker TestClockExternalFence; do
             grep -q -- "--- PASS: $test " provider-clock.log
           done
       - if: always()
