@@ -307,7 +307,7 @@ func TestClaimJobRealDeadlock(t *testing.T) {
 	req := store.ClaimRequest{Namespace: i.Namespace, InstanceID: i.ID, Jobs: i.Jobs, TTL: time.Minute}
 	type result struct {
 		claim store.Claim
-		err error
+		err   error
 	}
 	done := make(chan result, 1)
 	go func() {
