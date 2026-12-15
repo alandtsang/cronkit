@@ -1,8 +1,11 @@
 name: Claim pool scaling
 on:
   workflow_dispatch:
+  pull_request:
+    types: [labeled]
 jobs:
   scaling:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.label.name == 'release-perf')
     runs-on: ubuntu-latest
     timeout-minutes: 120
     strategy:
@@ -13,6 +16,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-go@v5
         with:
           go-version: '1.19.13'
