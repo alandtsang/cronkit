@@ -1,0 +1,51 @@
+name: Claim pool scaling
+on:
+  pull_request:
+  workflow_dispatch:
+jobs:
+  scaling:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        topology: ['2:8', '4:8', '8:4']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.19.13'
+          cache: false
+      - run: docker compose -f integration/compose.yaml up -d --wait
+      - name: Compare connection pool sizes
+        env:
+          CRONKIT_MYSQL_DSN: 'root:cronkit-test@tcp(127.0.0.1:13306)/cronkit?parseTime=true&loc=UTC'
+          AB_N: '10000'
+          TOPOLOGY: ${{ matrix.topology }}
+        run: |
+          set -euo pipefail
+          export AB_INSTANCES="${TOPOLOGY%:*}" AB_WORKERS="${TOPOLOGY#*:}"
+          root="$PWD"
+          mkdir -p "$root/pool-scaling"
+          cp scripts/observability-ab/ab_test.go.txt integration/ab_test.go
+          cp scripts/observability-ab/candidate.go.txt integration/ab_mode_test.go
+          round=0
+          for order in "20 32 64 48" "32 48 20 64" "48 64 32 20" "64 20 48 32"; do
+            round=$((round+1))
+            for pool in $order; do
+              log="$root/pool-scaling/$round-$pool.log"
+              (cd integration && AB_POOL_SIZE=$pool AB_MODE=B go test -count=1 -timeout=15m -v -run '^TestTelemetryAB$' .) | tee "$log"
+              grep -q "AB_TOPOLOGY instances=$AB_INSTANCES workers=$AB_WORKERS pool=$pool" "$log"
+              grep -q 'n=10000 completed=10000 success=10000 duplicates=0 clock_anomalies=0 .*valid_latency_samples=10000 performance_valid=true' "$log"
+              grep -q 'AB_CONSUMER_POOL wait_count=' "$log"
+            done
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pool-scaling-${{ strategy.job-index }}
+          path: pool-scaling
+      - if: always()
+        run: docker compose -f integration/compose.yaml down -v
