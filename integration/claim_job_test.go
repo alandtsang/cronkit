@@ -330,8 +330,9 @@ func TestClaimJobRealDeadlock(t *testing.T) {
 		return errors.As(err, &e) && e.Number == 1213
 	}
 	if isDeadlock(writerErr) && r.err == nil {
-		// Writer was the victim; the original claim survived.
+		t.Log("deadlock victim: writer")
 	} else if writerErr == nil && isDeadlock(r.err) {
+		t.Log("deadlock victim: claim")
 		var n int
 		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM cron_executions WHERE namespace=?", i.Namespace).Scan(&n); err != nil || n != 0 {
 			t.Fatal(n, err)
