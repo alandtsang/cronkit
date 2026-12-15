@@ -82,7 +82,7 @@ func TestDurableScheduledDedup(t *testing.T) {
 }
 
 type controlledSchedulerClock struct {
-	now time.Time
+	now   time.Time
 	steps chan time.Time
 	ready chan struct{}
 }
@@ -126,7 +126,7 @@ func TestSchedulerClockRollbackLoop(t *testing.T) {
 	}
 	ready()
 	for _, step := range []struct {
-		at time.Time
+		at   time.Time
 		want int
 	}{{at.Add(time.Minute), 2}, {at, 2}, {at.Add(time.Minute), 2}, {at.Add(4*time.Minute), 2}, {at.Add(5*time.Minute), 3}} {
 		select {
