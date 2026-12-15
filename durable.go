@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/alandtsang/cronkit/locker"
+	"github.com/alandtsang/cronkit/observe"
 	"github.com/alandtsang/cronkit/store"
 )
 
@@ -32,6 +33,7 @@ type DurableOptions struct {
 }
 
 type DurableManager struct {
+	observer      *observe.Sink
 	mu            sync.Mutex
 	opts          DurableOptions
 	handlers      map[string]JobHandler
@@ -85,6 +87,16 @@ func NewDurable(o DurableOptions) (*DurableManager, error) {
 		return nil, store.ErrInvalid
 	}
 	return &DurableManager{opts: o, handlers: make(map[string]JobHandler), done: make(chan struct{}), drainDone: make(chan struct{})}, nil
+}
+
+// NewDurableObserved enables optional telemetry without changing DurableOptions.
+func NewDurableObserved(o DurableOptions, sink *observe.Sink) (*DurableManager, error) {
+	m, err := NewDurable(o)
+	if err != nil {
+		return nil, err
+	}
+	m.observer = sink
+	return m, nil
 }
 
 // Register persists defaults without overwriting existing configuration.
@@ -242,6 +254,9 @@ func (m *DurableManager) worker(ctx context.Context, names []string) {
 				return claimErr
 			})
 			cancel()
+			if m.observer != nil {
+				m.observer.Record("worker_claim", start, observe.Classify(err))
+			}
 		}
 		if err == nil {
 			if ctx.Err() != nil || time.Since(start) >= m.opts.LeaseTTL/3 || !m.heartbeatFresh(time.Now()) {

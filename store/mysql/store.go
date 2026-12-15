@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/alandtsang/cronkit/observe"
 	"github.com/alandtsang/cronkit/store"
 )
 
@@ -14,6 +15,7 @@ import (
 type Store struct {
 	db       *sql.DB
 	deadlock func(error) bool
+	observer *observe.Sink
 }
 
 func New(db *sql.DB) (*Store, error) {
@@ -21,6 +23,17 @@ func New(db *sql.DB) (*Store, error) {
 		return nil, store.ErrInvalid
 	}
 	return &Store{db: db}, nil
+}
+
+// NewObserved enables optional telemetry and an optional deadlock classifier.
+func NewObserved(db *sql.DB, classify func(error) bool, sink *observe.Sink) (*Store, error) {
+	s, err := New(db)
+	if err != nil {
+		return nil, err
+	}
+	s.deadlock = classify
+	s.observer = sink
+	return s, nil
 }
 
 type scanner interface {
@@ -82,10 +95,18 @@ func (s *Store) retryTransaction(ctx context.Context, fn func(*sql.Tx) error) er
 			return ctx.Err()
 		case <-timer.C:
 		}
+		if s.observer != nil {
+			s.observer.Record("transaction_retry", time.Now(), observe.OK)
+		}
 	}
 }
 
 func (s *Store) transactionOnce(ctx context.Context, fn func(*sql.Tx) error, retry *bool) error {
+	result := observe.Result("begin_error")
+	if s.observer != nil {
+		start := time.Now()
+		defer func() { s.observer.Record("transaction", start, result) }()
+	}
 	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return dbError(err)
@@ -93,12 +114,22 @@ func (s *Store) transactionOnce(ctx context.Context, fn func(*sql.Tx) error, ret
 	defer tx.Rollback()
 	if err := fn(tx); err != nil {
 		rollbackErr := tx.Rollback()
+		result = "rollback"
+		if rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
+			result = "rollback_error"
+		}
 		if retry != nil && s.deadlock != nil && (rollbackErr == nil || errors.Is(rollbackErr, sql.ErrTxDone)) && s.deadlock(err) {
 			*retry = true
+			result = "deadlock"
 		}
 		return err
 	}
-	return dbError(tx.Commit())
+	result = "commit_unknown"
+	err = tx.Commit()
+	if err == nil {
+		result = observe.OK
+	}
+	return dbError(err)
 }
 
 var _ store.JobStore = (*Store)(nil)

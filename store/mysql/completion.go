@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/alandtsang/cronkit/observe"
 	"github.com/alandtsang/cronkit/store"
 )
 
@@ -29,7 +30,11 @@ func finishAttempt(ctx context.Context, tx *sql.Tx, t store.Trigger, state store
 	return one(tx.ExecContext(ctx, "UPDATE cron_executions SET state = ?, error = ?, finished_at = UTC_TIMESTAMP(6) WHERE trigger_id = ? AND attempt = ? AND state = 'running'", state, message, t.ID, t.Attempt))
 }
 
-func (s *Store) Complete(ctx context.Context, c store.Completion) error {
+func (s *Store) Complete(ctx context.Context, c store.Completion) (err error) {
+	if s.observer != nil {
+		start := time.Now()
+		defer func() { s.observer.Record("complete", start, observe.Classify(err)) }()
+	}
 	if err := validateCompletion(c); err != nil {
 		return err
 	}
@@ -61,7 +66,11 @@ func (s *Store) Complete(ctx context.Context, c store.Completion) error {
 	})
 }
 
-func (s *Store) CancelPending(ctx context.Context, namespace, id string) error {
+func (s *Store) CancelPending(ctx context.Context, namespace, id string) (err error) {
+	if s.observer != nil {
+		start := time.Now()
+		defer func() { s.observer.Record("cancel_pending", start, observe.Classify(err)) }()
+	}
 	if !validID(namespace) || !validID(id) {
 		return store.ErrInvalid
 	}
@@ -81,6 +90,10 @@ func (s *Store) CancelPending(ctx context.Context, namespace, id string) error {
 }
 
 func (s *Store) RecoverExpired(ctx context.Context, namespace string, limit int) (count int, err error) {
+	if s.observer != nil {
+		start := time.Now()
+		defer func() { s.observer.Record("recover_expired", start, observe.Classify(err)) }()
+	}
 	if !validID(namespace) || limit <= 0 || limit > 1000 {
 		return 0, store.ErrInvalid
 	}

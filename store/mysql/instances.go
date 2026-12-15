@@ -1,11 +1,13 @@
 package mysql
 
 import (
+	"time"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"unicode/utf8"
 
+	"github.com/alandtsang/cronkit/observe"
 	"github.com/alandtsang/cronkit/store"
 )
 
@@ -30,7 +32,11 @@ func instanceJobs(i store.Instance) ([]byte, error) {
 	return json.Marshal(i.Jobs)
 }
 
-func (s *Store) RegisterInstance(ctx context.Context, i store.Instance) error {
+func (s *Store) RegisterInstance(ctx context.Context, i store.Instance) (err error) {
+	if s.observer != nil {
+		start := time.Now()
+		defer func() { s.observer.Record("register_instance", start, observe.Classify(err)) }()
+	}
 	if err := validateInstance(i); err != nil {
 		return err
 	}
@@ -53,7 +59,11 @@ func (s *Store) RegisterInstance(ctx context.Context, i store.Instance) error {
 	})
 }
 
-func (s *Store) Heartbeat(ctx context.Context, i store.Instance) error {
+func (s *Store) Heartbeat(ctx context.Context, i store.Instance) (err error) {
+	if s.observer != nil {
+		start := time.Now()
+		defer func() { s.observer.Record("heartbeat", start, observe.Classify(err)) }()
+	}
 	if err := validateInstance(i); err != nil {
 		return err
 	}
@@ -74,7 +84,11 @@ func (s *Store) Heartbeat(ctx context.Context, i store.Instance) error {
 	})
 }
 
-func (s *Store) ListInstances(ctx context.Context, namespace string) ([]store.Instance, error) {
+func (s *Store) ListInstances(ctx context.Context, namespace string) (_ []store.Instance, err error) {
+	if s.observer != nil {
+		start := time.Now()
+		defer func() { s.observer.Record("list_instances", start, observe.Classify(err)) }()
+	}
 	if !validID(namespace) {
 		return nil, store.ErrInvalid
 	}

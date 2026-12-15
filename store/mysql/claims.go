@@ -7,10 +7,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/alandtsang/cronkit/observe"
 	"github.com/alandtsang/cronkit/store"
 )
 
 func (s *Store) Claim(ctx context.Context, req store.ClaimRequest) (out store.Claim, err error) {
+	if s.observer != nil {
+		start := time.Now()
+		defer func() { s.observer.Record("claim", start, observe.Classify(err)) }()
+	}
 	if !validID(req.Namespace) || !validID(req.InstanceID) || !validTTL(req.TTL) || len(req.Jobs) > 1000 {
 		return out, store.ErrInvalid
 	}
@@ -104,6 +109,10 @@ func lockClaim(ctx context.Context, tx *sql.Tx, namespace, id, token string) (st
 }
 
 func (s *Store) RenewClaim(ctx context.Context, namespace, id, token string, ttl time.Duration) (until time.Time, err error) {
+	if s.observer != nil {
+		start := time.Now()
+		defer func() { s.observer.Record("renew_claim", start, observe.Classify(err)) }()
+	}
 	if !validID(namespace) || !validID(id) || !validID(token) || !validTTL(ttl) {
 		return until, store.ErrInvalid
 	}

@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/alandtsang/cronkit/observe"
 	"github.com/alandtsang/cronkit/store"
 )
 
@@ -51,6 +52,10 @@ func sameRequest(a, b store.Trigger) bool {
 }
 
 func (s *Store) Enqueue(ctx context.Context, t store.Trigger) (out store.Trigger, err error) {
+	if s.observer != nil {
+		start := time.Now()
+		defer func() { s.observer.Record("enqueue", start, observe.Classify(err)) }()
+	}
 	if err := validateTrigger(t); err != nil {
 		return out, err
 	}
@@ -92,7 +97,11 @@ func (s *Store) Enqueue(ctx context.Context, t store.Trigger) (out store.Trigger
 	return out, err
 }
 
-func (s *Store) GetTrigger(ctx context.Context, namespace, id string) (store.Trigger, error) {
+func (s *Store) GetTrigger(ctx context.Context, namespace, id string) (out store.Trigger, err error) {
+	if s.observer != nil {
+		start := time.Now()
+		defer func() { s.observer.Record("get_trigger", start, observe.Classify(err)) }()
+	}
 	if !validID(namespace) || !validID(id) {
 		return store.Trigger{}, store.ErrInvalid
 	}
