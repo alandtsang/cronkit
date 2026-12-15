@@ -29,8 +29,13 @@ func TestTelemetryAB(t *testing.T) {
  l,err:=ml.New(db); if err!=nil { t.Fatal(err) }
  var managers []*cronkit.DurableManager
  defer func(){ for _,m:=range managers { c,stop:=context.WithTimeout(context.Background(),35*time.Second); if err:=m.Shutdown(c);err!=nil {t.Error(err)};stop() } }()
- for i:=0;i<2;i++ {
- m,err:=abManager(cronkit.DurableOptions{Store:s,Locker:l,Namespace:ns,InstanceID:unique(t),Workers:4,PollInterval:time.Second,LeaseTTL:30*time.Second});if err!=nil {t.Fatal(err)}
+ instances,workers:=2,4
+ for _,p:=range []struct{key string; target *int}{{"AB_INSTANCES",&instances},{"AB_WORKERS",&workers}} {
+ if v:=os.Getenv(p.key);v!="" { x,e:=strconv.Atoi(v);if e!=nil||x<1||x>32 {t.Fatal("invalid topology",p.key)};*p.target=x }
+ }
+ t.Logf("AB_TOPOLOGY instances=%d workers=%d pool=20",instances,workers)
+ for i:=0;i<instances;i++ {
+ m,err:=abManager(cronkit.DurableOptions{Store:s,Locker:l,Namespace:ns,InstanceID:unique(t),Workers:workers,PollInterval:time.Second,LeaseTTL:30*time.Second});if err!=nil {t.Fatal(err)}
  if err=m.Register(ctx,cronkit.JobDefinition{Name:"job",Schedule:"0 0 1 1 *",Timezone:"UTC",Enabled:true,Concurrency:cronkit.Allow,Handler:func(ctx context.Context)error{return ctx.Err()}});err!=nil{t.Fatal(err)}
  managers=append(managers,m)
  }
