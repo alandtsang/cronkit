@@ -64,3 +64,22 @@ Source review of MySQL transaction paths:
 - Durable Allow permits concurrent handlers; Forbid uses a separate job lease and skips contention. Durable Queue is explicitly unsupported at registration; a persisted Queue policy fails execution rather than silently allowing concurrency.
 
 FA-3 tests submitted: Allow/Forbid handler overlap, Queue registration rejection, pause/resume via versioned UpdateJob, concurrent recovery workers, stale completion rejection, draining no-resurrection and pending work preservation. CI pending. Pause/resume test is sequential; prior FA-2 disable barrier supplies concurrent mutation evidence. Recovery test covers concurrent recoverers, not a synchronized Claim/Recovery race. Claim victim deterministic server test remains open. Review of these source paths is not a full repository-wide joint review. No merge authorized; retain final performance replay and release gates.
+
+
+### FA-3 closeout and joint review
+
+FA-3 head 91dec33 passed all seven automatic workflows; integration 49498442893 passed Allow, Forbid, Queue rejection, Recovery/Draining and Pause/Resume. Writer was again the deadlock victim.
+
+Closeout adds a weighted writer (32 independent targeted trigger updates by primary key) and requires actual Claim victim error 1213, rollback and explicit reclaim. InnoDB victim selection is heuristic, not contractual. Adds real Claim precommit barrier with concurrent RecoverExpired, then forced expiry and recovery; changes policy test to two managers with one worker each, shared database and locker. These are same-process distinct instance identities, not separate process fault tests. CI pending.
+
+Joint review: PR45 base c6d33f9, head 36d8a13; PR46 base 36d8a13, closeout test head 393caee. Both open and mergeable at inspection. Changed-file inventory confirms only production file is store/mysql/claims.go, with two locking read clauses changed across stack. No schema, token, retry or public API changes. Existing reverse lock order and ambiguous commit caveats remain. Prior 990000-task evidence is historical, not a final-head replay. PR45 alone showed no established throughput gain; combined variant is the intended performance candidate.
+
+Release checklist (all mandatory before final approval):
+- [ ] Seven automatic workflows green at final head, inspect closeout test logs including actual claim victim.
+- [ ] Confirm full performance workflow invocation is possible before merge: workflow_dispatch-only new workflows may not be available until present on default branch. Use explicit gated PR trigger or authorized equivalent if needed; do not waive replay.
+- [ ] Replay matrix, topology and pool experiments on final candidate; archive refs, logs and correctness checks; retain formal D1/clock/lease RC gates.
+- [ ] Verify branch protection and exact PR45 head CI, obtain owner approval of joint findings.
+- [ ] Manually merge PR45 first only after joint approval, retarget PR46 to main, inspect diff and rerun required checks; manually merge PR46 only after approval.
+- [ ] No automatic merge, no PR47 in this scope.
+
+Review scope: production lock changes and changed-file inventory reviewed, not a line-by-line independent review of every benchmark/test/workflow. Remaining review and release checks are open.
