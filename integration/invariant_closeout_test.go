@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alandtsang/cronkit"
+	ml "github.com/alandtsang/cronkit/locker/mysql"
 	"github.com/alandtsang/cronkit/store"
 )
 
@@ -121,5 +123,92 @@ func TestInvariantRetryTerminal(t *testing.T) {
 				t.Fatal(e)
 			}
 		}
+	}
+}
+
+func TestInvariantMySQLLockerUnavailable(t *testing.T) {
+	_, s := database(t)
+	lockDB, _ := database(t)
+	l, err := ml.New(lockDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lockDB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	ns := unique(t)
+	entered := make(chan struct{}, 1)
+	m, err := cronkit.NewDurable(cronkit.DurableOptions{Store: s, Locker: l, Namespace: ns, InstanceID: unique(t), Workers: 1, PollInterval: 20 * time.Millisecond, LeaseTTL: 6 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Register(ctx, cronkit.JobDefinition{Name: "job", Schedule: "0 0 1 1 *", Enabled: true, Concurrency: cronkit.Forbid, Handler: func(context.Context) error {
+		entered <- struct{}{}
+		return nil
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		stop, done := context.WithTimeout(context.Background(), 5*time.Second)
+		defer done()
+		if err := m.Shutdown(stop); err != nil {
+			t.Error(err)
+		}
+	}()
+	if _, err := m.Trigger(ctx, "job", "outage"); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		p, err := s.ListExecutions(ctx, store.ExecutionQuery{Namespace: ns})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(p.Items) == 1 && p.Items[0].State == store.Failed {
+			break
+		}
+		select {
+		case <-entered:
+			t.Fatal("handler entered without job lease")
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	select {
+	case <-entered:
+		t.Fatal("handler entered without job lease")
+	default:
+	}
+}
+
+func TestInvariantPauseDedupPrecedence(t *testing.T) {
+	_, s := database(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	j := createJob(t, ctx, s, unique(t))
+	tr := store.Trigger{ID: unique(t), Job: j.Key, Type: store.Manual, DedupKey: "m:original", ConfigVersion: j.Version}
+	if _, err := s.Enqueue(ctx, tr); err != nil {
+		t.Fatal(err)
+	}
+	j.Enabled = false
+	paused, err := s.UpdateJob(ctx, j, j.Version)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replay := tr
+	replay.ID = unique(t)
+	got, err := s.Enqueue(ctx, replay)
+	if err != nil || got.ID != tr.ID {
+		t.Fatal(got, err)
+	}
+	replay.DedupKey = "m:new"
+	replay.ConfigVersion = paused.Version
+	if _, err := s.Enqueue(ctx, replay); !errors.Is(err, store.ErrJobDisabled) {
+		t.Fatal(err)
 	}
 }
