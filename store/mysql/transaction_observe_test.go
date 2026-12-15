@@ -63,7 +63,7 @@ func TestTransactionTelemetry(t *testing.T) {
 		{"rollback", nil, nil, nil, failure, true, []observe.Result{"rollback"}, 1, 0, 1},
 		{"rollback_error", nil, nil, failure, deadlock, true, []observe.Result{"rollback_error"}, 1, 0, 1},
 		{"commit_unknown", nil, deadlock, nil, nil, true, []observe.Result{"commit_unknown"}, 1, 1, 0},
-		{"deadlock_no_retry", nil, nil, nil, deadlock, false, []observe.Result{"deadlock"}, 1, 0, 1},
+		{"deadlock_no_retry", nil, nil, nil, deadlock, false, []observe.Result{"rollback"}, 1, 0, 1},
 		{"deadlock_exhausted", nil, nil, nil, deadlock, true, []observe.Result{"deadlock", "ok", "deadlock", "ok", "deadlock"}, 3, 0, 3},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -111,5 +111,18 @@ func TestTransactionTelemetry(t *testing.T) {
 				t.Fatal("unexpected events")
 			}
 		})
+	}
+}
+
+func TestTelemetryDoesNotInvokeClassifierOnNonReplayableTransaction(t *testing.T) {
+	db := sql.OpenDB(&telemetryDriver{})
+	defer db.Close()
+	s, err := NewObserved(db, func(error) bool { panic("unexpected classifier call") }, observe.New(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	failure := errors.New("callback failure")
+	if err := s.transaction(context.Background(), func(*sql.Tx) error { return failure }); !errors.Is(err, failure) {
+		t.Fatal(err)
 	}
 }

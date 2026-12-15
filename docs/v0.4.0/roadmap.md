@@ -24,3 +24,7 @@ SDK candidate must pass Demo before SDK release; Demo v0.2.0 then pins released 
 ## Clock Reliability & Lease Safety backlog
 
 See [clock reliability](clock-reliability.md). P0 investigation and fault tests before release; runtime changes require separate design and review. Do not silently clamp timestamps or weaken lease checks.
+
+## PR43 acceptance follow-up
+
+[Final report](observability-final.md) records two unmet disabled-path gates. Merge requires explicit review of residual risk; no automatic waiver. Recheck matched performance at PR51 candidate integration. Prioritize PR44–46 lock work after PR43 decision.
