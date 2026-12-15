@@ -228,3 +228,55 @@ func TestClaimJobWriterRollback(t *testing.T) {
 		t.Fatal(n, err)
 	}
 }
+
+func TestClaimJobWriterAfterSharedLock(t *testing.T) {
+	db, s := database(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	j := createJob(t, ctx, s, unique(t))
+	i := store.Instance{Namespace: j.Key.Namespace, ID: unique(t), State: store.Online, Jobs: []string{j.Key.Name}}
+	if err := s.RegisterInstance(ctx, i); err != nil {
+		t.Fatal(err)
+	}
+	id := unique(t)
+	if _, err := s.Enqueue(ctx, store.Trigger{ID: id, Job: j.Key, Type: store.Manual, DedupKey: "m:" + id, ConfigVersion: j.Version}); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	var version uint64
+	if err := tx.QueryRowContext(ctx, "SELECT version FROM cron_jobs WHERE namespace=? AND job_name=? FOR SHARE", j.Key.Namespace, j.Key.Name).Scan(&version); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := db.ExecContext(ctx, "UPDATE cron_jobs SET enabled=0, version=version+1 WHERE namespace=? AND job_name=?", j.Key.Namespace, j.Key.Name)
+		done <- err
+	}()
+	waitClaimLock(t, ctx, db, "cron_jobs")
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if _, err := s.Claim(ctx, store.ClaimRequest{Namespace: i.Namespace, InstanceID: i.ID, Jobs: i.Jobs, TTL: time.Minute}); !errors.Is(err, store.ErrNoWork) {
+		t.Fatal(err)
+	}
+	tr, err := s.GetTrigger(ctx, i.Namespace, id)
+	if err != nil || tr.State != store.Cancelled {
+		t.Fatal(tr, err)
+	}
+	var n int
+	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM cron_executions WHERE namespace=?", i.Namespace).Scan(&n); err != nil || n != 0 {
+		t.Fatal(n, err)
+	}
+}
