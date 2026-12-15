@@ -54,6 +54,17 @@ func TestTelemetryAB(t *testing.T) {
  }}()}
  wg.Wait(); producer:=time.Since(start);if t.Failed(){return}
  producerStats:=abSnapshot(t,ctx,db,"after_producer")
+ if os.Getenv("AB_EXPLAIN")=="1" {
+ for _,q:=range []string{"SHOW INDEX FROM cron_triggers","EXPLAIN FORMAT=JSON SELECT * FROM cron_triggers WHERE namespace=? AND state='pending' AND available_at<=UTC_TIMESTAMP(6) AND (target_instance='' OR target_instance=?) AND job_name IN (?) ORDER BY available_at,id LIMIT 1 FOR UPDATE SKIP LOCKED"} {
+ var rows *sql.Rows
+ var e error
+ if q=="SHOW INDEX FROM cron_triggers" {rows,e=db.QueryContext(ctx,q)} else {rows,e=db.QueryContext(ctx,q,ns,"diagnostic-instance","job")}
+ if e!=nil{t.Fatal(e)}
+ cols,e:=rows.Columns();if e!=nil{rows.Close();t.Fatal(e)}
+ for rows.Next(){values:=make([]sql.RawBytes,len(cols));args:=make([]interface{},len(cols));for i:=range values{args[i]=&values[i]};if e=rows.Scan(args...);e!=nil{rows.Close();t.Fatal(e)};for i,v:=range values{t.Logf("AB_EXPLAIN %s=%s",cols[i],v)}}
+ e=rows.Err();rows.Close();if e!=nil{t.Fatal(e)}
+ }
+ }
  consumerStart:=time.Now()
  for _,m:=range managers{if err:=m.Start(ctx);err!=nil{t.Fatal(err)}}
  for {
