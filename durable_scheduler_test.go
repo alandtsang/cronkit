@@ -128,7 +128,7 @@ func TestSchedulerClockRollbackLoop(t *testing.T) {
 	for _, step := range []struct {
 		at   time.Time
 		want int
-	}{{at.Add(time.Minute), 2}, {at, 2}, {at.Add(time.Minute), 2}, {at.Add(4*time.Minute), 2}, {at.Add(5*time.Minute), 3}} {
+	}{{at.Add(time.Minute), 2}, {at, 2}, {at.Add(time.Minute), 2}, {at.Add(4 * time.Minute), 2}, {at.Add(5 * time.Minute), 3}} {
 		select {
 		case c.steps <- step.at:
 		case <-ctx.Done():
