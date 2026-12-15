@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/alandtsang/cronkit"
+	"github.com/alandtsang/cronkit/locker"
 	ml "github.com/alandtsang/cronkit/locker/mysql"
 	"github.com/alandtsang/cronkit/store"
 )
@@ -270,5 +271,92 @@ func TestInvariantRetryBackoff(t *testing.T) {
 			t.Fatal(ctx.Err())
 		case <-time.After(20 * time.Millisecond):
 		}
+	}
+}
+
+type invariantAcquireBarrier struct {
+	locker.Locker
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (b invariantAcquireBarrier) Acquire(ctx context.Context, key string, opts locker.AcquireOptions) (locker.Lease, error) {
+	close(b.entered)
+	select {
+	case <-b.release:
+		return b.Locker.Acquire(ctx, key, opts)
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+func TestInvariantPauseBeforeHandler(t *testing.T) {
+	db, s := database(t)
+	l, err := ml.New(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	ns := unique(t)
+	b := invariantAcquireBarrier{Locker: l, entered: make(chan struct{}), release: make(chan struct{})}
+	entered := make(chan struct{}, 1)
+	m, err := cronkit.NewDurable(cronkit.DurableOptions{Store: s, Locker: b, Namespace: ns, InstanceID: unique(t), Workers: 1, PollInterval: 20 * time.Millisecond, LeaseTTL: 15 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Register(ctx, cronkit.JobDefinition{Name: "job", Schedule: "0 0 1 1 *", Enabled: true, Concurrency: cronkit.Forbid, Handler: func(context.Context) error {
+		entered <- struct{}{}
+		return nil
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		stop, done := context.WithTimeout(context.Background(), 6*time.Second)
+		defer done()
+		if err := m.Shutdown(stop); err != nil {
+			t.Error(err)
+		}
+	}()
+	if _, err := m.Trigger(ctx, "job", "pause"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-b.entered:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	j, err := s.GetJob(ctx, store.JobKey{Namespace: ns, Name: "job"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	j.Enabled = false
+	if _, err := s.UpdateJob(ctx, j, j.Version); err != nil {
+		t.Fatal(err)
+	}
+	close(b.release)
+	for {
+		p, err := s.ListExecutions(ctx, store.ExecutionQuery{Namespace: ns})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(p.Items) == 1 && p.Items[0].State == store.Skipped {
+			break
+		}
+		select {
+		case <-entered:
+			t.Fatal("handler entered after pause barrier")
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	select {
+	case <-entered:
+		t.Fatal("handler entered after pause barrier")
+	default:
 	}
 }
