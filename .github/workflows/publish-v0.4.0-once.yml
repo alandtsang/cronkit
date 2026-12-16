@@ -1,0 +1,123 @@
+name: v0.4.0 one-time publication and module verification
+on:
+  push:
+    branches: [release/publish-v0.4.0]
+    paths: ['.github/workflows/publish-v0.4.0-once.yml']
+permissions: {}
+concurrency:
+  group: cronkit-v0.4.0-publication
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'alandtsang/cronkit' && github.ref == 'refs/heads/release/publish-v0.4.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SDK_SHA: '06701d416ad81aab2c388a33cd6a80b4f3306567'
+      REPO: 'alandtsang/cronkit'
+      TAG: 'v0.4.0'
+    steps:
+      - name: Verify approved exact main SHA and seven green workflows
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$REPO/git/ref/heads/main" --jq '.object.sha')" = "$SDK_SHA"
+          gh api --method GET "repos/$REPO/actions/runs" -f head_sha="$SDK_SHA" -f branch=main -f event=push -F per_page=100 > "$RUNNER_TEMP/approved-ci.json"
+          jq -e --arg sha "$SDK_SHA" '
+            .workflow_runs as $runs
+            | ["Go", "Web", "Distributed integration", "Claim instance performance comparison", "Enqueue performance comparison", "Observability microbenchmarks", "Observability AB smoke"] as $expected
+            | all($expected[]; . as $n | ([ $runs[] | select(.name == $n and .head_sha == $sha and .head_branch == "main" and .event == "push") ] | sort_by(.created_at) | last | .status == "completed" and .conclusion == "success"))
+            ' "$RUNNER_TEMP/approved-ci.json"
+          jq -r '.workflow_runs[] | [.name,.id,.conclusion] | @tsv' "$RUNNER_TEMP/approved-ci.json"
+      - name: Create the exact v0.4.0 tag and stable GitHub Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Fail on an existing release/tag or any unexpected API error. Never overwrite.
+          check_absent() {
+            local path="$1"
+            if gh api "$path" > "$RUNNER_TEMP/existing.json" 2> "$RUNNER_TEMP/api-error.txt"; then
+              echo "Refusing to overwrite existing resource: $path"; exit 1
+            fi
+            cat "$RUNNER_TEMP/api-error.txt"
+            grep -q 'HTTP 404' "$RUNNER_TEMP/api-error.txt"
+          }
+          check_absent "repos/$REPO/git/ref/tags/$TAG"
+          check_absent "repos/$REPO/releases/tags/$TAG"
+          gh api --method GET "repos/$REPO/contents/docs/release-v0.4.0.md" -f ref="$SDK_SHA" --jq '.content' | base64 --decode > "$RUNNER_TEMP/release-notes.md"
+          test -s "$RUNNER_TEMP/release-notes.md"
+          printf '\n**Tagged release commit:** [%s](https://github.com/%s/commit/%s).\n\n**Full changelog:** https://github.com/%s/compare/v0.3.0...v0.4.0\n' "$SDK_SHA" "$REPO" "$SDK_SHA" "$REPO" >> "$RUNNER_TEMP/release-notes.md"
+          test "$(gh api "repos/$REPO/git/ref/heads/main" --jq '.object.sha')" = "$SDK_SHA"
+          gh release create "$TAG" --repo "$REPO" --target "$SDK_SHA" --title "CronKit v0.4.0 — Performance & Transaction Reliability" --notes-file "$RUNNER_TEMP/release-notes.md" --latest
+          test "$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq '.object.type')" = commit
+          test "$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq '.object.sha')" = "$SDK_SHA"
+          gh api "repos/$REPO/releases/tags/$TAG" --jq '{id,tag_name,html_url,draft,prerelease,published_at,target_commitish}'
+          gh api "repos/$REPO/releases/latest" --jq '.tag_name' | grep -Fx "$TAG"
+  consumer:
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.19.13'
+          cache: false
+      - name: Verify published module through the public Go proxy and compile a fresh consumer
+        shell: bash
+        env:
+          GOPROXY: https://proxy.golang.org
+          GOSUMDB: sum.golang.org
+          GOPRIVATE: ''
+          GONOSUMDB: ''
+          GONOPROXY: ''
+        run: |
+          set -euo pipefail
+          export GOMODCACHE="$RUNNER_TEMP/cronkit-v040-module-cache"
+          export GOCACHE="$RUNNER_TEMP/cronkit-v040-build-cache"
+          mkdir -p "$RUNNER_TEMP/cronkit-v040-consumer"
+          cd "$RUNNER_TEMP/cronkit-v040-consumer"
+          go version
+          go mod init example.com/cronkit-v040-consumer
+          for attempt in $(seq 1 6); do
+            if go get github.com/alandtsang/cronkit@v0.4.0; then break; fi
+            test "$attempt" -lt 6
+            sleep 15
+          done
+          test "$(go list -m -f '{{.Version}}' github.com/alandtsang/cronkit)" = v0.4.0
+          go mod download -json github.com/alandtsang/cronkit@v0.4.0
+          cat > main_test.go <<'EOF'
+          package consumer
+
+          import (
+              "context"
+              "testing"
+
+              "github.com/alandtsang/cronkit"
+          )
+
+          func TestPublishedSDK(t *testing.T) {
+              m := cronkit.New()
+              if err := m.Register(cronkit.JobDefinition{Name: "release-smoke", Schedule: "*/5 * * * *", Enabled: true, Handler: func(context.Context) error { return nil }}); err != nil {
+                  t.Fatal(err)
+              }
+              if err := m.Start(context.Background()); err != nil {
+                  t.Fatal(err)
+              }
+              if _, err := m.Trigger("release-smoke"); err != nil {
+                  t.Fatal(err)
+              }
+              if err := m.Shutdown(context.Background()); err != nil {
+                  t.Fatal(err)
+              }
+          }
+          EOF
+          go mod tidy
+          go mod verify
+          go test -v -count=1 -timeout=30s ./...
+          go list -m github.com/alandtsang/cronkit
