@@ -80,3 +80,66 @@ func TestDurableScheduledDedup(t *testing.T) {
 		t.Fatalf("got %d triggers", len(f.rows))
 	}
 }
+
+type controlledSchedulerClock struct {
+	now   time.Time
+	steps chan time.Time
+	ready chan struct{}
+}
+
+func (c *controlledSchedulerClock) Now() time.Time { return c.now }
+func (c *controlledSchedulerClock) Wait(ctx context.Context, _ time.Duration) bool {
+	select {
+	case c.ready <- struct{}{}:
+	case <-ctx.Done():
+		return false
+	}
+	select {
+	case c.now = <-c.steps:
+		return true
+	case <-ctx.Done():
+		return false
+	}
+}
+
+func TestSchedulerClockRollbackLoop(t *testing.T) {
+	at := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	j := store.JobConfig{Key: store.JobKey{Namespace: "ns", Name: "job"}, Version: 1, Schedule: "* * * * *", Enabled: true}
+	s, err := parseDurableSchedule(j)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &scheduleFake{rows: make(map[string]store.Trigger)}
+	c := &controlledSchedulerClock{now: at, steps: make(chan time.Time), ready: make(chan struct{})}
+	m := &DurableManager{schedulerClock: c, opts: DurableOptions{Store: f, LeaseTTL: time.Minute, ReconcileInterval: 24 * time.Hour, MisfireGrace: 5 * time.Second}}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer func() { cancel(); m.wg.Wait() }()
+	m.wg.Add(1)
+	go m.scheduleLoop(ctx, []durableSchedule{{job: j, schedule: s, next: at}}, nil)
+	ready := func() {
+		t.Helper()
+		select {
+		case <-c.ready:
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	ready()
+	for _, step := range []struct {
+		at   time.Time
+		want int
+	}{{at.Add(time.Minute), 2}, {at, 2}, {at.Add(time.Minute), 2}, {at.Add(4 * time.Minute), 2}, {at.Add(5 * time.Minute), 3}} {
+		select {
+		case c.steps <- step.at:
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+		ready()
+		f.mu.Lock()
+		n := len(f.rows)
+		f.mu.Unlock()
+		if n != step.want {
+			t.Fatalf("at %v got %d want %d", step.at, n, step.want)
+		}
+	}
+}

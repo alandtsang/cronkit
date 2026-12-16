@@ -11,6 +11,26 @@ import (
 	"github.com/robfig/cron/v3"
 )
 
+type schedulerClock interface {
+	Now() time.Time
+	Wait(context.Context, time.Duration) bool
+}
+
+type realSchedulerClock struct{}
+
+func (realSchedulerClock) Now() time.Time { return time.Now() }
+
+func (realSchedulerClock) Wait(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}
+
 type durableSchedule struct {
 	job      store.JobConfig
 	schedule cron.Schedule
@@ -98,14 +118,14 @@ func nextDue(s *durableSchedule, now time.Time, grace time.Duration) (time.Time,
 
 func (m *DurableManager) scheduleLoop(ctx context.Context, schedules []durableSchedule, names []string) {
 	defer m.wg.Done()
-	nextSync := time.Now().Add(m.opts.ReconcileInterval)
+	nextSync := m.schedulerClock.Now().Add(m.opts.ReconcileInterval)
 	for ctx.Err() == nil {
-		if !time.Now().Before(nextSync) {
+		if !m.schedulerClock.Now().Before(nextSync) {
 			op, cancel := context.WithTimeout(ctx, m.opts.LeaseTTL/3)
 			var fresh []durableSchedule
 			err := safeDurableCall(func() error {
 				var loadErr error
-				fresh, loadErr = m.loadSchedules(op, names, time.Now())
+				fresh, loadErr = m.loadSchedules(op, names, m.schedulerClock.Now())
 				return loadErr
 			})
 			cancel()
@@ -114,14 +134,14 @@ func (m *DurableManager) scheduleLoop(ctx context.Context, schedules []durableSc
 			} else if ctx.Err() == nil {
 				m.report(err)
 			}
-			nextSync = time.Now().Add(m.opts.ReconcileInterval)
+			nextSync = m.schedulerClock.Now().Add(m.opts.ReconcileInterval)
 		}
 		for i := range schedules {
 			if ctx.Err() != nil {
 				return
 			}
 			s := &schedules[i]
-			at, ok := nextDue(s, time.Now().UTC(), m.opts.MisfireGrace)
+			at, ok := nextDue(s, m.schedulerClock.Now().UTC(), m.opts.MisfireGrace)
 			if !ok {
 				continue
 			}
@@ -135,11 +155,11 @@ func (m *DurableManager) scheduleLoop(ctx context.Context, schedules []durableSc
 				m.report(err)
 			}
 		}
-		wait := time.Until(nextSync)
+		wait := nextSync.Sub(m.schedulerClock.Now())
 		if wait > time.Second {
 			wait = time.Second
 		}
-		now := time.Now().UTC()
+		now := m.schedulerClock.Now().UTC()
 		for _, s := range schedules {
 			if !s.next.IsZero() && s.next.Sub(now) < wait {
 				wait = s.next.Sub(now)
@@ -148,12 +168,8 @@ func (m *DurableManager) scheduleLoop(ctx context.Context, schedules []durableSc
 		if wait < 0 {
 			wait = 0
 		}
-		timer := time.NewTimer(wait)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
+		if !m.schedulerClock.Wait(ctx, wait) {
 			return
-		case <-timer.C:
 		}
 	}
 }

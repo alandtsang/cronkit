@@ -33,20 +33,21 @@ type DurableOptions struct {
 }
 
 type DurableManager struct {
-	observer      *observe.Sink
-	mu            sync.Mutex
-	opts          DurableOptions
-	handlers      map[string]JobHandler
-	started       bool
-	closed        bool
-	cancel        context.CancelFunc
-	done          chan struct{}
-	wg            sync.WaitGroup
-	instance      store.Instance
-	drainDone     chan struct{}
-	drainErr      error
-	heartbeatMu   sync.Mutex
-	lastHeartbeat time.Time
+	schedulerClock schedulerClock
+	observer       *observe.Sink
+	mu             sync.Mutex
+	opts           DurableOptions
+	handlers       map[string]JobHandler
+	started        bool
+	closed         bool
+	cancel         context.CancelFunc
+	done           chan struct{}
+	wg             sync.WaitGroup
+	instance       store.Instance
+	drainDone      chan struct{}
+	drainErr       error
+	heartbeatMu    sync.Mutex
+	lastHeartbeat  time.Time
 }
 
 func NewDurable(o DurableOptions) (*DurableManager, error) {
@@ -86,7 +87,7 @@ func NewDurable(o DurableOptions) (*DurableManager, error) {
 	if o.LeaseTTL < 3*time.Millisecond || o.LeaseTTL%time.Millisecond != 0 {
 		return nil, store.ErrInvalid
 	}
-	return &DurableManager{opts: o, handlers: make(map[string]JobHandler), done: make(chan struct{}), drainDone: make(chan struct{})}, nil
+	return &DurableManager{opts: o, schedulerClock: realSchedulerClock{}, handlers: make(map[string]JobHandler), done: make(chan struct{}), drainDone: make(chan struct{})}, nil
 }
 
 // NewDurableObserved enables optional telemetry without changing DurableOptions.
@@ -176,7 +177,7 @@ func (m *DurableManager) Start(ctx context.Context) error {
 	for name := range m.handlers {
 		names = append(names, name)
 	}
-	schedules, err := m.loadSchedules(ctx, names, time.Now())
+	schedules, err := m.loadSchedules(ctx, names, m.schedulerClock.Now())
 	if err != nil {
 		return err
 	}

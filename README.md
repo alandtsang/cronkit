@@ -2,7 +2,9 @@
 
 An embeddable cron job management toolkit for Go, powered by [robfig/cron/v3](https://github.com/robfig/cron).
 
-**v0.3.0:** local SDK, durable MySQL scheduling, MySQL/Redis leases, authenticated HTTP management API and embedded Web UI.
+**Latest published release: v0.3.0.** Local SDK, durable MySQL scheduling, MySQL/Redis leases, authenticated HTTP management API and embedded Web UI.
+
+**v0.4.0 release candidate (unpublished):** MySQL Enqueue/Claim contention improvements, optional operation telemetry, transaction and clock reliability acceptance. See [candidate release notes](docs/release-v0.4.0.md) and [upgrade/rollback guidance](docs/v0.4.0/release-sign-off.md). The stable install command below deliberately remains on the published version until v0.4.0 is released.
 
 ## Install
 
@@ -67,6 +69,7 @@ Mount `management.NewWebHandler` on a host HTTP server to inspect durable jobs, 
 
 - v0.2: durable MySQL store/queue, MySQL and Redis lockers, distributed deduplication and recovery (implemented in v0.2.0).
 - v0.3: HTTP API, Web UI, authentication hooks, sampled metrics and audit (implemented; see limitations).
+- v0.4: performance and transaction reliability candidate, optional [operation telemetry](docs/v0.4.0/observability-usage.md) (unpublished; staged merge and release validation pending).
 - v1.0: stable contracts and production fault testing.
 
 The [architecture](docs/02-system-architecture.md), [SDK design](docs/03-sdk-interface-design.md), [database design](docs/04-database-design.md), [distributed design](docs/05-distributed-design.md) and [API design](docs/07-http-api-design.md) include future targets, not current API guarantees. The distributed usage guide describes the implemented API.
