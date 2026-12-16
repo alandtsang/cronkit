@@ -139,3 +139,19 @@ Read the distributed integration job [153120134095](https://github.com/alandtsan
 | MR09 | Technical GO; publication HOLD, explicit tag/Release permission still required |
 
 This final checkpoint and updated sign-off/release notes are documentation-only successors of the verified combined SDK SHA. Verify their exact main push CI and diff before publication; do not treat the Demo pin as testing any changed runtime. README and CHANGELOG retain unpublished candidate/stable-version wording until separately authorized publication. Release note review complete at candidate level. Before actual tag/release: verify main head and code equivalence to the signed-off combined SDK, finalize version metadata and approve the exact final tag target. No tag, Release, deployment, Demo main update or large test replay in this phase. 
+
+## Publication authorization — 2026-12-16
+
+Owner explicitly approved v0.4.0 tag and GitHub Release after final main HEAD, CI and release metadata verification; post-release Go module availability must be checked. No large performance experiment and no Demo v0.2.0 publication. This supersedes the previous publication HOLD only for this version and these conditions.
+
+The signed-off main checkpoint `c59270055a710f69f11fcbd9699049dd8bb9449d` was unchanged at authorization. It is a three-Markdown-only successor of `a895bfa08342326f08432d2748cae397be9d1951`; exact main push CI was 7/7 success:
+
+- Web: [49708372782](https://github.com/alandtsang/cronkit/actions/runs/49708372782) — success.
+- Observability microbenchmarks: [49708372799](https://github.com/alandtsang/cronkit/actions/runs/49708372799) — success.
+- Observability AB smoke: [49708372918](https://github.com/alandtsang/cronkit/actions/runs/49708372918) — success.
+- Go: [49708372838](https://github.com/alandtsang/cronkit/actions/runs/49708372838) — success.
+- Enqueue performance comparison: [49708372842](https://github.com/alandtsang/cronkit/actions/runs/49708372842) — success.
+- Claim instance performance comparison: [49708372739](https://github.com/alandtsang/cronkit/actions/runs/49708372739) — success.
+- Distributed integration: [49708372808](https://github.com/alandtsang/cronkit/actions/runs/49708372808) — success.
+
+Finalize README/CHANGELOG/release notes through a documentation-only successor. Verify that final metadata commit is the current main head, retains identical SDK runtime and passes the seven regular main checks before creating the new tag and release. Do not overwrite an existing tag or release. Verify the tag resolves to the exact approved metadata commit and fresh consumer Go module download/build succeeds. Keep Demo main unchanged. Publication evidence is recorded in the GitHub Release and run logs, not asserted in advance in the immutable tagged tree.

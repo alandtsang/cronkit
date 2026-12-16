@@ -193,3 +193,7 @@ See [merge and release preparation](release-preparation.md) for the execution ch
 - Branch-protection summary and empty rulesets checked, detailed classic protection endpoint 403; explicit owner approvals and independently green CI used, no bypass or settings changes.
 
 **Candidate-level final sign-off completed.** Documentation-only checkpoint successor must pass exact main CI and have no runtime changes before publication; actual Demo verification is at the combined merge SHA above. Stable v0.3.0 install pin and candidate CHANGELOG wording remain intentionally unchanged while publication is held. Separately authorize tag/release and verify the final version-metadata commit/tag target; no deployment, tag, release or broad production certification implied.
+
+## Owner publication authorization — 2026-12-16
+
+**GO to publish v0.4.0, conditional on final metadata-only main HEAD verification and all seven regular CI workflows passing there.** Owner explicitly authorized the tag and GitHub Release; no change to accepted risks, no additional performance campaign, no Demo v0.2.0 publication. Exact prior checkpoint `c59270055a710f69f11fcbd9699049dd8bb9449d` CI 7/7 passed. Runtime candidate remains `a895bfa08342326f08432d2748cae397be9d1951`, as tested in Demo. See the [publication authorization and evidence checklist](release-preparation.md). Verify actual Git ref, Release metadata and fresh Go module consumption after publication. This entry authorizes publication but does not assert it has occurred.

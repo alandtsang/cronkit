@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — v0.4.0 candidate
+## v0.4.0 — 2026-12-16
 
 ### Added
 - Opt-in bounded operation telemetry (`observe.Sink`, `mysql.NewObserved`, `cronkit.NewDurableObserved`) for Store transactions and worker operations; drop counting, no raw IDs or SQL arguments; disabled by default.
@@ -16,7 +16,7 @@
 - Historical D1 targets met in the measured candidate and bounded transaction/clock tests passed; throughput figures are workload-specific, not SLA or new measurements of this documentation commit.
 - Owner accepted the PR43 residual overhead risk (historical disabled consumer TPS −4.13%, attempt P99 +25.70% vs 3% target); matched observer-only retest/optimization deferred, not a passing threshold measurement. Optional telemetry is not an audit trail.
 - Cooperative cancellation remains required; no external exactly-once, no Redis monotonic fencing, no proof of arbitrary provider/network failures or live rolling-upgrade safety. Reconcile ambiguous outcomes, use business idempotency/downstream fencing where applicable.
-- [Candidate release notes](docs/release-v0.4.0.md) and [preparation checklist](docs/v0.4.0/release-preparation.md). Not tagged or published yet.
+- [Release notes](docs/release-v0.4.0.md) and [preparation checklist](docs/v0.4.0/release-preparation.md).
 
 ## v0.3.0
 
