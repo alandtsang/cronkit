@@ -66,3 +66,21 @@ Only run cleanup against the new disposable Compose project; never remove existi
 ### Rollback and final gate
 
 Review [JG04/JG06 runbook](release-sign-off.md), which covers migration identity, staged rollback, quiesce/lease and unknown business outcomes. Revert combined code in reverse merge order through reviewed PRs (PR46 then PR45), not destructive schema/data rollback. No automatic revert or deployment. Accepted R01/R02/R03/PR43 residuals carry into release notes; preserve original thresholds and follow-up work. Publication remains HOLD through MR09. Separate user confirmation for each merge and later tag/Release.
+
+
+## MR03–MR05 execution checkpoint — 2026-12-16
+
+- Owner explicitly authorized PR45 only, using a merge commit, with PR46 merge separately requiring owner approval. Pre-merge PR45 exact head 36d8a131825e89187bbd98bec2d75a98baed98ec and PR46 preparation head a16d4b6bb80819835986d52edc49ca5ed24f32af each had seven regular CI workflows success. Main branch summary returned protected=false, required contexts empty and rulesets empty, detailed classic protection endpoint 403; no protection settings changed or checks bypassed.
+- PR45 merged into main at `c3d534f1a5cef1008820fce5e9e48adc68c5db4a`. Git commit parents exactly c6d33f9e281119cc33dbbd48d459306782f676ca and 36d8a131825e89187bbd98bec2d75a98baed98ec; tree fe4396bd8ad81fcdf9bf038752234b644e04f7e6 byte-identical to reviewed PR45 head. PR45 branch retained. Main push CI exact merge SHA: seven of seven workflows succeeded:
+
+- Go: [49705351083](https://github.com/alandtsang/cronkit/actions/runs/49705351083) — success.
+- Observability microbenchmarks: [49705351201](https://github.com/alandtsang/cronkit/actions/runs/49705351201) — success.
+- Enqueue performance comparison: [49705351096](https://github.com/alandtsang/cronkit/actions/runs/49705351096) — success.
+- Web: [49705351213](https://github.com/alandtsang/cronkit/actions/runs/49705351213) — success.
+- Observability AB smoke: [49705351158](https://github.com/alandtsang/cronkit/actions/runs/49705351158) — success.
+- Distributed integration: [49705351076](https://github.com/alandtsang/cronkit/actions/runs/49705351076) — success.
+- Claim instance performance comparison: [49705351103](https://github.com/alandtsang/cronkit/actions/runs/49705351103) — success.
+
+- PR46 retargeted to `main` at `c3d534f1a5cef1008820fce5e9e48adc68c5db4a` after main CI success. PR46 is open and mergeable; main differs from the old PR46 base only by the PR45 merge commit (identical tree). Re-compared main→PR46 audit head a16d4b6bb80819835986d52edc49ca5ed24f32af: 39 changed files, one behind (merge commit), 87 ahead; merge base is PR45 head. The changed-file inventory matches the pre-retarget comparison. Source inspection confirms instance FOR SHARE already present on main, job FOR UPDATE→FOR SHARE is the remaining Claim lock change and trigger FOR UPDATE SKIP LOCKED, claim token/state semantics unchanged. Private scheduler-clock seam and test/benchmark/docs changes remain as prior review; no unrelated main changes or production edits.
+- Immediately after retarget, Actions returned only the prior PR46 exact-head runs against its old base; the reported synthetic merge ref still had the old base parent. This documentation-only checkpoint records the completed merge+retarget and deliberately triggers one ordinary pull_request synchronize CI batch on the new base. Verify all seven workflows and the actual checked-out PR merge parents/tree, including invariant/reconcile logs; do not reuse old-base green runs as new-base proof. No large experiment labels, no production source or workflow changes.
+- MR03–MR05 complete; MR06 pending exact new-base CI and separate owner authorization. MR07–MR09 pending. PR46 has **not** been merged. No tag or Release.
