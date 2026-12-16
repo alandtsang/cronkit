@@ -84,3 +84,58 @@ Review [JG04/JG06 runbook](release-sign-off.md), which covers migration identity
 - PR46 retargeted to `main` at `c3d534f1a5cef1008820fce5e9e48adc68c5db4a` after main CI success. PR46 is open and mergeable; main differs from the old PR46 base only by the PR45 merge commit (identical tree). Re-compared main→PR46 audit head a16d4b6bb80819835986d52edc49ca5ed24f32af: 39 changed files, one behind (merge commit), 87 ahead; merge base is PR45 head. The changed-file inventory matches the pre-retarget comparison. Source inspection confirms instance FOR SHARE already present on main, job FOR UPDATE→FOR SHARE is the remaining Claim lock change and trigger FOR UPDATE SKIP LOCKED, claim token/state semantics unchanged. Private scheduler-clock seam and test/benchmark/docs changes remain as prior review; no unrelated main changes or production edits.
 - Immediately after retarget, Actions returned only the prior PR46 exact-head runs against its old base; the reported synthetic merge ref still had the old base parent. This documentation-only checkpoint records the completed merge+retarget and deliberately triggers one ordinary pull_request synchronize CI batch on the new base. Verify all seven workflows and the actual checked-out PR merge parents/tree, including invariant/reconcile logs; do not reuse old-base green runs as new-base proof. No large experiment labels, no production source or workflow changes.
 - MR03–MR05 complete; MR06 pending exact new-base CI and separate owner authorization. MR07–MR09 pending. PR46 has **not** been merged. No tag or Release.
+
+
+## MR06–MR09 execution checkpoint — 2026-12-16
+
+**Decision: technical release candidate GO; publication HOLD pending separate owner permission.** This checkpoint supersedes earlier pending statuses, which are retained as historical audit evidence.
+
+### MR06 — final PR46 new-base gate
+
+Owner explicitly authorized merging PR46 after verifying the current head, main baseline and green CI, with merge commit history preserved. PR45 was already merged. PR46 exact head `71a11c20abee919e022154c7de01019a3048b042`, base main `c3d534f1a5cef1008820fce5e9e48adc68c5db4a`, open and mergeable before merge. Synthetic PR merge commit `49e6544369e2667f3b6fa6c5e4b8b5bb0782d16d` had parents base and head and tree `d293d5c823c49768d8dc87e757d67347a5890a6a`. Exact new-base head pull_request workflows, seven of seven:
+
+- Web: [49705704739](https://github.com/alandtsang/cronkit/actions/runs/49705704739) — success.
+- Observability microbenchmarks: [49705704706](https://github.com/alandtsang/cronkit/actions/runs/49705704706) — success.
+- Observability AB smoke: [49705704709](https://github.com/alandtsang/cronkit/actions/runs/49705704709) — success.
+- Enqueue performance comparison: [49705704793](https://github.com/alandtsang/cronkit/actions/runs/49705704793) — success.
+- Go: [49705704664](https://github.com/alandtsang/cronkit/actions/runs/49705704664) — success.
+- Claim instance performance comparison: [49705704662](https://github.com/alandtsang/cronkit/actions/runs/49705704662) — success.
+- Distributed integration: [49705704659](https://github.com/alandtsang/cronkit/actions/runs/49705704659) — success.
+
+Main branch summary reported protected=false, required contexts empty and rulesets empty; classic protection detail 403 remained an audit visibility limit. No settings changed, no failed check bypassed.
+
+### MR07 — actual merge and combined main CI
+
+PR46 merged using GitHub merge method 'merge' guarded by expected head SHA, yielding `a895bfa08342326f08432d2748cae397be9d1951`. Its ordered parents are exactly `c3d534f1a5cef1008820fce5e9e48adc68c5db4a` and `71a11c20abee919e022154c7de01019a3048b042`; both PR45 and PR46 are closed/merged. Actual main commit tree `d293d5c823c49768d8dc87e757d67347a5890a6a` equals the approved synthetic merge tree, byte for byte. No unreviewed source change at merge. Exact main push workflows, seven of seven:
+
+- Observability AB smoke: [49707646966](https://github.com/alandtsang/cronkit/actions/runs/49707646966) — success.
+- Web: [49707647016](https://github.com/alandtsang/cronkit/actions/runs/49707647016) — success.
+- Observability microbenchmarks: [49707646921](https://github.com/alandtsang/cronkit/actions/runs/49707646921) — success.
+- Claim instance performance comparison: [49707646963](https://github.com/alandtsang/cronkit/actions/runs/49707646963) — success.
+- Enqueue performance comparison: [49707646895](https://github.com/alandtsang/cronkit/actions/runs/49707646895) — success.
+- Go: [49707647054](https://github.com/alandtsang/cronkit/actions/runs/49707647054) — success.
+- Distributed integration: [49707647041](https://github.com/alandtsang/cronkit/actions/runs/49707647041) — success.
+
+Read the distributed integration job [153120134095](https://github.com/alandtsang/cronkit/actions/runs/49707647041/job/153120134095): all eight TestInvariant tests, TestSchedulerMySQLReconcileRollback, TestClaimFirstJobUpdateCommitBarrier, TestClaimJobWeightedDeadlock, TestClockClaimBoundaries, TestClockExpiredClaimRace, TestFinalClaimRecoveryBarrier, MySQL/Redis lockers and process-exit recovery passed. No large workload or new release-perf/fault campaign was triggered.
+
+### MR08 — observed exact-SHA Demo candidate
+
+- Demo original main/harness `2b7577119a8349b3d395f4e57facb607726ed331` (same as historical D1); confirmed still unchanged after validation, with stable pin v0.3.0.
+- Isolated branch `acceptance/v0.4.0-final-smoke`, workflow-only commit [f352e9f](https://github.com/alandtsang/cronkit-demo/commit/f352e9f887959a56da5f0c0fc33fb51e01e47aa4), branch/path-scoped push trigger. No Demo main or permanent module pin changes, no full default Demo CI dispatch.
+- [Run 49707734761](https://github.com/alandtsang/cronkit-demo/actions/runs/49707734761), [job 153120411301](https://github.com/alandtsang/cronkit-demo/actions/runs/49707734761/job/153120411301): success. Clean checkout of original Demo SHA; module resolved to `v0.3.1-0.20261216030946-a895bfa08342` (SDK `a895bfa08342326f08432d2748cae397be9d1951`). Exact dependency checked in host and Docker binaries. go vet, race test, build, Docker build and isolated MySQL/Redis/two Demo instances/Nginx compose start succeeded.
+- Existing smoke script emitted 'smoke passed:'; acceptance TestFunctional PASS (18.55s): jobs_and_auth, configuration_and_trigger, preview, retry_demo, timeout_demo, panic_demo, worker_survives_and_observability all PASS. Heavy opt-in TestDistributed, TestHistoryGrowth, TestIsolatedProducer, TestIsolatedConsumer, TestPerformance, TestQueuePerformance, TestRecoveryBatch, TestSoak explicitly skipped; no new performance or broad Demo distribution claim. SDK ordinary distributed integration passed separately.
+- Cleanup of disposable compose project and upload succeeded. Artifact [candidate-evidence 16957607655](https://github.com/alandtsang/cronkit-demo/actions/runs/49707734761/artifacts/16957607655), expires 2027-01-15 (UTC). Scope: module/build proof and compact smoke and functional logs; retained run records.
+
+### MR09 — final pre-publication sign-off
+
+| Checkpoint | Final determination |
+| --- | --- |
+| MR01 | COMPLETE: owner accepted R01/R02/R03 and PR43 residual risk within documented scope |
+| MR02 | COMPLETE: candidate docs and upgrade/rollback review; stable pin remains v0.3.0 |
+| MR03–MR05 | PASS: authorized PR45 merge, main CI, PR46 retarget |
+| MR06 | PASS: exact new-base CI, separate PR46 approval |
+| MR07 | PASS: merge parents/tree and exact combined main CI |
+| MR08 | PASS: exact merged SDK compact Demo acceptance |
+| MR09 | Technical GO; publication HOLD, explicit tag/Release permission still required |
+
+This final checkpoint and updated sign-off/release notes are documentation-only successors of the verified combined SDK SHA. Verify their exact main push CI and diff before publication; do not treat the Demo pin as testing any changed runtime. README and CHANGELOG retain unpublished candidate/stable-version wording until separately authorized publication. Release note review complete at candidate level. Before actual tag/release: verify main head and code equivalence to the signed-off combined SDK, finalize version metadata and approve the exact final tag target. No tag, Release, deployment, Demo main update or large test replay in this phase. 
