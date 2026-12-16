@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## Unreleased — v0.4.0 candidate
+
+### Added
+- Opt-in bounded operation telemetry (`observe.Sink`, `mysql.NewObserved`, `cronkit.NewDurableObserved`) for Store transactions and worker operations; drop counting, no raw IDs or SQL arguments; disabled by default.
+- Targeted distributed transaction, concurrency, recovery, provider-clock and scheduler reconciliation acceptance tests.
+
+### Changed
+- MySQL Enqueue uses a shared job-config lock and duplicate-key resolution without overwriting trigger business fields; bounded replay only for the configured, confirmed deadlock rollback path.
+- MySQL Claim uses shared instance/config locks, while trigger selection and claim state changes retain exclusive locks and atomic execution history. Draining and configuration writers remain serialized.
+- Private scheduler clock seam makes wall-clock rollback and reconcile behavior testable; production delegates to the real clock, lease policy unchanged.
+
+### Compatibility and limitations
+- Existing public constructors, Store/Locker contracts, `DurableOptions`, module dependency versions and six migration SQL files retained. No new schema migration for v0.3.0 upgrades; Go 1.19 compatibility target (use a supported Go version in production).
+- Historical D1 targets met in the measured candidate and bounded transaction/clock tests passed; throughput figures are workload-specific, not SLA or new measurements of this documentation commit.
+- Owner accepted the PR43 residual overhead risk (historical disabled consumer TPS −4.13%, attempt P99 +25.70% vs 3% target); matched observer-only retest/optimization deferred, not a passing threshold measurement. Optional telemetry is not an audit trail.
+- Cooperative cancellation remains required; no external exactly-once, no Redis monotonic fencing, no proof of arbitrary provider/network failures or live rolling-upgrade safety. Reconcile ambiguous outcomes, use business idempotency/downstream fencing where applicable.
+- [Candidate release notes](docs/release-v0.4.0.md) and [preparation checklist](docs/v0.4.0/release-preparation.md). Not tagged or published yet.
 
 ## v0.3.0
 
